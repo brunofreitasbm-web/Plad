@@ -46,6 +46,7 @@ class FakeRecordings : RecordingRepository {
     var hits = emptyList<SearchHit>()
     override suspend fun insert(r: Recording) = r.id.also { recs[it] = r }
     override suspend fun update(r: Recording) { recs[r.id] = r }
+    override suspend fun delete(id: Long) { recs.remove(id); segs.remove(id) }
     override suspend fun get(id: Long) = recs[id]
     override fun observeAll(): Flow<List<Recording>> = MutableStateFlow(recs.values.toList())
     override suspend fun saveSegments(recordingId: Long, segments: List<Segment>) { segs[recordingId] = segments }

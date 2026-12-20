@@ -83,4 +83,41 @@ class RoomRepositoriesTest {
         assertEquals(1, gl.forContext(null, null, 1).size)
         assertEquals(listOf("D-sugerido"), gl.byStatus(TermStatus.SUGGESTED).map { it.term })
     }
+
+    @Test fun flagsAndSpeakerNamesRoundTrip() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1))
+        rec.update(rec.get(id)!!.copy(pinned = true, starred = true, speakerNames = mapOf("Falante A" to "Bruno")))
+        val r = rec.get(id)!!
+        assertTrue(r.pinned && r.starred && !r.archived)
+        assertEquals(mapOf("Falante A" to "Bruno"), r.speakerNames)
+    }
+
+    @Test fun deleteRemovesEverythingOfOneRecordingOnly() = runBlocking {
+        val a = rec.insert(Recording(startedAt = 1)); val b = rec.insert(Recording(startedAt = 2))
+        for (id in listOf(a, b)) {
+            rec.saveSegments(id, listOf(Segment(0, "Falante A", 0, 1, "assunto secreto")))
+            rec.saveReport(id, Report(titulo = "T$id", resumo = "r")); rec.addHighlight(com.plad.shared.model.Highlight(id, 5, "x"))
+        }
+        rec.delete(a)
+        assertEquals(null, rec.get(a)); assertTrue(rec.segments(a).isEmpty()); assertEquals(null, rec.report(a)); assertTrue(rec.highlights(a).isEmpty())
+        assertEquals(listOf(b), rec.search("secreto").map { it.recordingId })
+        assertEquals("T$b", rec.report(b)!!.titulo)
+    }
+
+    /** A atualização por cima da versão instalada não pode apagar as gravações. */
+    @Test fun migration2To3KeepsRecordings() = runBlocking {
+        val ctx = RuntimeEnvironment.getApplication(); ctx.deleteDatabase("mig.db")
+        val first = Room.databaseBuilder(ctx, PladDatabase::class.java, "mig.db").allowMainThreadQueries().build()
+        RoomRecordingRepository(first).insert(Recording(startedAt = 7, title = "antiga"))
+        // volta o arquivo ao formato da versão 2: sem as quatro colunas novas
+        first.openHelper.writableDatabase.let { d ->
+            for (c in listOf("pinned", "archived", "starred", "speakerNames")) d.execSQL("ALTER TABLE RecordingEntity DROP COLUMN $c")
+            d.version = 2
+        }
+        first.close()
+        val db2 = Room.databaseBuilder(ctx, PladDatabase::class.java, "mig.db").addMigrations(PladDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+        val r = RoomRecordingRepository(db2).get(1)!!
+        assertEquals("antiga", r.title); assertTrue(!r.pinned && !r.archived && !r.starred && r.speakerNames.isEmpty())
+        db2.close()
+    }
 }

@@ -43,6 +43,8 @@ class BackupZip(
         val title: String, val startedAt: Long, val durationMs: Long, val source: String, val status: String,
         val readyAt: Long?, val keepAudio: Boolean, val client: String?, val focus: String, val driveDocId: String?,
         val hasAudio: Boolean, val report: Report?, val segments: List<Seg>,
+        // Campos novos: backups antigos não têm, então precisam de padrão.
+        val pinned: Boolean = false, val archived: Boolean = false, val starred: Boolean = false, val speakerNames: Map<String, String> = emptyMap(),
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -57,7 +59,8 @@ class BackupZip(
             val file = r.audioPath?.let(::File)?.takeIf { r.audioDeletedAt == null && it.exists() }
             file?.let { audio += r.id to it }
             val e = Entry(r.title, r.startedAt, r.durationMs, r.source, r.status.name, r.readyAt, r.keepAudio, r.client, r.focus.name, r.driveDocId,
-                file != null, recordings.report(r.id), recordings.segments(r.id).map { Seg(it.speaker, it.startMs, it.endMs, it.text) })
+                file != null, recordings.report(r.id), recordings.segments(r.id).map { Seg(it.speaker, it.startMs, it.endMs, it.text) },
+                r.pinned, r.archived, r.starred, r.speakerNames)
             entry("recordings/${r.id}.json", json.encodeToString(Entry.serializer(), e).toByteArray())
         }
         for ((id, f) in audio) { zip.putNextEntry(ZipEntry("audio/$id.m4a")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
@@ -78,6 +81,7 @@ class BackupZip(
                     val id = recordings.insert(Recording(
                         title = d.title, startedAt = d.startedAt, durationMs = d.durationMs, source = d.source, status = Status.valueOf(d.status),
                         readyAt = d.readyAt, keepAudio = d.keepAudio, client = d.client, focus = Focus.valueOf(d.focus), driveDocId = d.driveDocId,
+                        pinned = d.pinned, archived = d.archived, starred = d.starred, speakerNames = d.speakerNames,
                     ))
                     newIds[oldId] = id
                     recordings.saveSegments(id, d.segments.map { Segment(id, it.speaker, it.startMs, it.endMs, it.text) })

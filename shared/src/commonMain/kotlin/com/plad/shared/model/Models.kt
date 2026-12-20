@@ -21,6 +21,11 @@ data class Recording(
     val driveDocId: String? = null,
     val remoteTranscriptId: String? = null,
     val error: String? = null,
+    val pinned: Boolean = false,           // fixada no topo da lista
+    val archived: Boolean = false,         // some da lista principal; fica em "Arquivadas"
+    val starred: Boolean = false,          // favorita
+    /** Nome escolhido para cada falante ("Falante A" -> "Bruno"). Os rótulos originais continuam nos trechos. */
+    val speakerNames: Map<String, String> = emptyMap(),
 )
 
 data class Segment(val recordingId: Long, val speaker: String, val startMs: Long, val endMs: Long, val text: String)

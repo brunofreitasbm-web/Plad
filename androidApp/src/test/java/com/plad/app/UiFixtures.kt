@@ -35,6 +35,7 @@ class FakeRecordings(initial: List<Recording> = listOf(UiFixtures.ready, UiFixtu
     val all = MutableStateFlow(initial)
     override suspend fun insert(r: Recording) = 0L
     override suspend fun update(r: Recording) {}
+    override suspend fun delete(id: Long) { all.value = all.value.filter { it.id != id } }
     override suspend fun get(id: Long) = all.value.firstOrNull { it.id == id }
     override fun observeAll() = all
     override suspend fun saveSegments(recordingId: Long, segments: List<Segment>) {}
