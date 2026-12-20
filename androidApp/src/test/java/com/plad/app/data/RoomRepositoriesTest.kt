@@ -60,6 +60,18 @@ class RoomRepositoriesTest {
         assertTrue(gl.find("cê pê éle").isEmpty()); assertEquals("CPL", gl.find("cepeele").single().term)
     }
 
+    @Test fun exactTermSurvivesManyTermsWithSamePrefix() = runBlocking {
+        repeat(15) { gl.upsert(GlossaryEntry(term = "CPL$it", seen = 100)) }
+        gl.upsert(GlossaryEntry(term = "CPL", seen = 1))
+        assertEquals("CPL", gl.find("cpl", 10).first().term)
+    }
+
+    @Test fun upsertOfExistingTermUpdatesInsteadOfDuplicating() = runBlocking {
+        val a = gl.upsert(GlossaryEntry(term = "CPL", seen = 1))
+        val b = gl.upsert(GlossaryEntry(term = " cpl", seen = 5))
+        assertEquals(a, b); assertEquals(5, gl.get(a)!!.seen); assertEquals(1, gl.byStatus(TermStatus.SUGGESTED).size)
+    }
+
     @Test fun forContextOnlyConfirmedPrioritisingClientAreaAndSeen() = runBlocking {
         gl.upsert(GlossaryEntry(term = "A-geral", status = TermStatus.CONFIRMED, seen = 50))
         gl.upsert(GlossaryEntry(term = "B-area", status = TermStatus.CONFIRMED, area = "vendas", seen = 2))

@@ -42,10 +42,11 @@ data class HighlightEntity(@PrimaryKey(autoGenerate = true) val id: Long, val re
 @Entity
 data class ReportEntity(@PrimaryKey val recordingId: Long, val json: String)
 
-@Entity(indices = [Index("status")])
+// shortcut: termKey único evita duplicata de termo; sem migração porque o banco ainda não foi lançado.
+@Entity(indices = [Index("status"), Index("termKey", unique = true)])
 data class GlossaryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long,
-    val term: String, val variants: String, val expansion: String?, val definition: String?,
+    val term: String, val termKey: String, val variants: String, val expansion: String?, val definition: String?,
     val area: String?, val client: String?, val seen: Int, val confidence: Double, val status: TermStatus,
     val firstSeen: Long, val lastSeen: Long, val examples: String, val question: String?,
     /** termo + variantes + expansão, só para a busca. */
@@ -66,7 +67,7 @@ fun Highlight.toEntity() = HighlightEntity(0, recordingId, atMs, note)
 fun HighlightEntity.toModel() = Highlight(recordingId, atMs, note)
 
 fun GlossaryEntry.toEntity() = GlossaryEntity(
-    id, term, Json.encodeToString(strings, variants), expansion, definition, area, client, seen, confidence, status,
+    id, term, term.trim().lowercase(), Json.encodeToString(strings, variants), expansion, definition, area, client, seen, confidence, status,
     firstSeen, lastSeen, Json.encodeToString(strings, examples), question,
     (listOf(term) + variants + listOfNotNull(expansion)).joinToString(" "),
 )
