@@ -16,6 +16,15 @@ object RecorderController {
     internal val mutableState = MutableStateFlow(RecorderState())
     val state: StateFlow<RecorderState> = mutableState
 
+    /** Nível do microfone 0..1, SEPARADO do [state] (muda 10x/s; não deve recompor quem só quer o cronômetro). */
+    internal val mutableLevel = MutableStateFlow(0f)
+    val level: StateFlow<Float> = mutableLevel
+
+    /** Ligado pela tela de gravação enquanto visível; o serviço só lê o microfone para as ondas com isto ligado. */
+    internal val mutableWatching = MutableStateFlow(false)
+    val watchingLevel: StateFlow<Boolean> = mutableWatching
+    fun setWatchingLevel(on: Boolean) { mutableWatching.value = on }
+
     /** Origem da gravação em andamento (mic, meet, whatsapp...); o modo chamadas só para o que ele mesmo começou. */
     @Volatile var activeSource = "mic"; internal set
 

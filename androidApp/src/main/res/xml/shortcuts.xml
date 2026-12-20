@@ -3,6 +3,7 @@
     <shortcut
         android:shortcutId="record_now"
         android:enabled="true"
+        android:icon="@drawable/ic_widget_record"
         android:shortcutShortLabel="@string/plad_shortcut_record"
         android:shortcutLongLabel="@string/plad_shortcut_record">
         <intent

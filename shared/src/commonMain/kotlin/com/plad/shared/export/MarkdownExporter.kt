@@ -4,10 +4,14 @@ import com.plad.shared.model.Item
 import com.plad.shared.model.Recording
 import com.plad.shared.model.Report
 import com.plad.shared.model.Segment
+import com.plad.shared.model.withNames
 
 /** Fonte única do relatório: o HTML (PDF e Drive) e o DOCX nascem deste markdown. Ordem: análise, ata, resumo, mapa, transcrição. */
 object MarkdownExporter {
-    fun export(rec: Recording, report: Report, includeTranscript: Boolean = false, segments: List<Segment> = emptyList()): String {
+    fun export(rec: Recording, rawReport: Report, includeTranscript: Boolean = false, rawSegments: List<Segment> = emptyList()): String {
+        // os nomes escolhidos para os falantes valem em todo texto exportado (Markdown, DOCX, PDF e Drive)
+        val report = rawReport.withNames(rec.speakerNames)
+        val segments = rawSegments.withNames(rec.speakerNames)
         val a = report.analise
         val out = StringBuilder("# ${report.titulo}\n\n${dateTime(rec.startedAt)} · ${duration(rec.durationMs)} · ${rec.source}\n")
         fun section(title: String, level: Int = 2, body: () -> Unit) {

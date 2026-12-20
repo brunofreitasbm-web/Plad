@@ -21,6 +21,15 @@ internal fun shouldRetry(e: Exception, attempt: Int): Boolean =
 
 /** Encadeia transcrever -> aprender -> analisar -> enviar ao Drive. Chamar de novo para a mesma gravação só retoma se a cadeia anterior terminou. */
 object ProcessingQueue {
+    /** Reenvia só o Drive (atualiza o mesmo Doc), por exemplo depois de mudar o nome de um falante. Pedidos repetidos se fundem. */
+    fun enqueueDriveSync(ctx: Context, recordingId: Long) {
+        val req = OneTimeWorkRequest.Builder(DriveSyncWorker::class.java)
+            .setInputData(workDataOf("recordingId" to recordingId))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("plad-drive-$recordingId", ExistingWorkPolicy.REPLACE, req)
+    }
+
     fun enqueue(ctx: Context, recordingId: Long) {
         val data = workDataOf("recordingId" to recordingId)
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -30,4 +39,7 @@ object ProcessingQueue {
             .then(step(KnowledgeWorker::class.java)).then(step(AnalyzeWorker::class.java)).then(step(DriveSyncWorker::class.java))
             .enqueue()
     }
+
+    /** Cancela a cadeia da gravação (ao apagá-la), para nenhuma etapa rodar sobre uma gravação que não existe mais. */
+    fun cancel(ctx: Context, recordingId: Long) { WorkManager.getInstance(ctx).cancelUniqueWork("plad-process-$recordingId") }
 }

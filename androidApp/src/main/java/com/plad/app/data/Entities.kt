@@ -1,5 +1,6 @@
 package com.plad.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.FtsOptions
@@ -13,6 +14,7 @@ import com.plad.shared.model.Segment
 import com.plad.shared.model.Status
 import com.plad.shared.model.TermStatus
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
@@ -22,6 +24,11 @@ data class RecordingEntity(
     val title: String, val startedAt: Long, val durationMs: Long, val source: String, val status: Status,
     val audioPath: String?, val audioDeletedAt: Long?, val readyAt: Long?, val keepAudio: Boolean,
     val client: String?, val focus: Focus, val driveDocId: String?, val remoteTranscriptId: String?, val error: String?,
+    // Colunas da versão 3 do banco (veja MIGRATION_2_3): o padrão aqui precisa ser igual ao da migração.
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val starred: Boolean = false,
+    @ColumnInfo(defaultValue = "'{}'") val speakerNames: String = "{}",
 )
 
 @Entity(indices = [Index("recordingId")])
@@ -59,8 +66,16 @@ data class GlossaryFts(val searchText: String)
 
 private val strings = ListSerializer(String.serializer())
 
-fun Recording.toEntity() = RecordingEntity(id, title, startedAt, durationMs, source, status, audioPath, audioDeletedAt, readyAt, keepAudio, client, focus, driveDocId, remoteTranscriptId, error)
-fun RecordingEntity.toModel() = Recording(id, title, startedAt, durationMs, source, status, audioPath, audioDeletedAt, readyAt, keepAudio, client, focus, driveDocId, remoteTranscriptId, error)
+private val names = MapSerializer(String.serializer(), String.serializer())
+
+fun Recording.toEntity() = RecordingEntity(
+    id, title, startedAt, durationMs, source, status, audioPath, audioDeletedAt, readyAt, keepAudio, client, focus, driveDocId, remoteTranscriptId, error,
+    pinned, archived, starred, Json.encodeToString(names, speakerNames),
+)
+fun RecordingEntity.toModel() = Recording(
+    id, title, startedAt, durationMs, source, status, audioPath, audioDeletedAt, readyAt, keepAudio, client, focus, driveDocId, remoteTranscriptId, error,
+    pinned, archived, starred, runCatching { Json.decodeFromString(names, speakerNames) }.getOrDefault(emptyMap()),
+)
 fun Segment.toEntity() = SegmentEntity(0, recordingId, speaker, startMs, endMs, text)
 fun SegmentEntity.toModel() = Segment(recordingId, speaker, startMs, endMs, text)
 fun Highlight.toEntity() = HighlightEntity(0, recordingId, atMs, note)

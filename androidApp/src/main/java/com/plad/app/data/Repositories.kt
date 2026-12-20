@@ -24,6 +24,9 @@ class RoomRecordingRepository(private val db: PladDatabase) : RecordingRepositor
 
     override suspend fun insert(r: Recording) = dao.insert(r.toEntity())
     override suspend fun update(r: Recording) = dao.update(r.toEntity())
+    override suspend fun delete(id: Long) = db.withTransaction {
+        dao.deleteSegments(id); dao.deleteHighlights(id); dao.deleteReport(id); dao.deleteRecording(id)
+    }
     override suspend fun get(id: Long) = dao.get(id)?.toModel()
     override fun observeAll(): Flow<List<Recording>> = dao.observeAll().map { l -> l.map { it.toModel() } }
 

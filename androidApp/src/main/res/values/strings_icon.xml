@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plad_widget_record_description">Gravar</string>
+    <string name="plad_widget_description">Toque para começar a gravar uma conversa.</string>
+</resources>

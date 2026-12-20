@@ -4,6 +4,8 @@ import com.plad.shared.model.GlossaryRepository
 import com.plad.shared.model.Llm
 import com.plad.shared.model.RecordingRepository
 import com.plad.shared.model.SearchHit
+import com.plad.shared.model.SpeakerNames
+import com.plad.shared.model.withNames
 
 /** Pergunta sobre uma gravação (recordingId) ou sobre todas (null). [glossary] é opcional: com ele, o chat usa as siglas do usuário. */
 class ChatService(
@@ -18,14 +20,15 @@ class ChatService(
         if (rec != null) {
             val segs = recordings.segments(rec.id)
             if (segs.isEmpty()) return "Esta gravação ainda não tem transcrição."
-            return llm.complete(SYSTEM, "Pergunta: $question$termsNote", transcriptContext(rec, segs))
+            // com os nomes escolhidos, a IA e as respostas falam "Bruno" em vez de "Falante A"
+            return llm.complete(SYSTEM, "Pergunta: $question$termsNote", transcriptContext(rec, segs.withNames(rec.speakerNames)))
         }
         val hits = searchAny(question)
         if (hits.isEmpty()) return "Não encontrei nada sobre isso nas suas gravações."
         val byId = hits.map { it.recordingId }.distinct().associateWith { recordings.get(it) }
         val trechos = hits.joinToString("\n") { h ->
             val r = byId[h.recordingId]
-            "- Gravação #${h.recordingId} \"${r?.title.orEmpty()}\" (${r?.let { date(it.startedAt) } ?: "?"}), minuto ${clock(h.startMs)}: ${h.snippet}"
+            "- Gravação #${h.recordingId} \"${r?.title.orEmpty()}\" (${r?.let { date(it.startedAt) } ?: "?"}), minuto ${clock(h.startMs)}: ${SpeakerNames.apply(h.snippet, r?.speakerNames.orEmpty())}"
         }
         return llm.complete(SYSTEM, "Trechos encontrados:\n$trechos$termsNote\n\nPergunta: $question")
     }

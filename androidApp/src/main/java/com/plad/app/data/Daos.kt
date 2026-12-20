@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.plad.shared.model.TermStatus
 import kotlinx.coroutines.flow.Flow
 
@@ -17,6 +19,10 @@ interface RecordingDao {
     @Update suspend fun update(r: RecordingEntity)
     @Query("SELECT * FROM RecordingEntity WHERE id = :id") suspend fun get(id: Long): RecordingEntity?
     @Query("SELECT * FROM RecordingEntity ORDER BY startedAt DESC") fun observeAll(): Flow<List<RecordingEntity>>
+
+    @Query("DELETE FROM RecordingEntity WHERE id = :id") suspend fun deleteRecording(id: Long)
+    @Query("DELETE FROM HighlightEntity WHERE recordingId = :id") suspend fun deleteHighlights(id: Long)
+    @Query("DELETE FROM ReportEntity WHERE recordingId = :id") suspend fun deleteReport(id: Long)
 
     @Insert suspend fun insertSegments(s: List<SegmentEntity>)
     @Query("DELETE FROM SegmentEntity WHERE recordingId = :id") suspend fun deleteSegments(id: Long)
@@ -53,17 +59,27 @@ interface GlossaryDao {
 
 @Database(
     entities = [RecordingEntity::class, SegmentEntity::class, SegmentFts::class, HighlightEntity::class, ReportEntity::class, GlossaryEntity::class, GlossaryFts::class],
-    version = 2, exportSchema = false,
+    version = 3, exportSchema = false,
 )
 abstract class PladDatabase : RoomDatabase() {
     abstract fun recordings(): RecordingDao
     abstract fun glossary(): GlossaryDao
 
     companion object {
-        // shortcut: sem migração (banco ainda não lançado); trocar por Migration antes da primeira versão publicada.
+        /** Fixar, arquivar, favoritar e nomes dos falantes. Os nomes e os padrões são os mesmos de [RecordingEntity]. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE RecordingEntity ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE RecordingEntity ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE RecordingEntity ADD COLUMN starred INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE RecordingEntity ADD COLUMN speakerNames TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
+        // O app já está instalado: nunca apague o banco numa atualização. Mudou o esquema? Escreva a Migration.
         @Volatile private var instance: PladDatabase? = null
         fun get(ctx: android.content.Context): PladDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(ctx.applicationContext, PladDatabase::class.java, "plad.db").fallbackToDestructiveMigration().build().also { instance = it }
+            instance ?: Room.databaseBuilder(ctx.applicationContext, PladDatabase::class.java, "plad.db").addMigrations(MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

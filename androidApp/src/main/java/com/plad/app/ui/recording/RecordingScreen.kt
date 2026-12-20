@@ -14,12 +14,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.plad.app.recording.RecorderController
 import com.plad.app.recording.RecorderState
+import kotlinx.coroutines.flow.StateFlow
 import com.plad.app.ui.clock
 
 /** Quase vazia: cronômetro, Marcar e Parar. A tela pode apagar; a gravação segue no serviço. */
 @Composable
-fun RecordingScreen(state: RecorderState, onMark: () -> Unit, onStop: () -> Unit) {
+fun RecordingScreen(
+    state: RecorderState, onMark: () -> Unit, onStop: () -> Unit,
+    waveform: Boolean = true,
+    levels: StateFlow<Float> = RecorderController.level,
+    onWatching: (Boolean) -> Unit = RecorderController::setWatchingLevel,
+) {
+    // O serviço só lê o microfone para as ondas enquanto a tela está visível (tela apagada / outro app = desligado).
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, waveform) {
+        if (!waveform) { onWatching(false); return@DisposableEffect onDispose { } }
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) onWatching(true) else if (e == Lifecycle.Event.ON_STOP) onWatching(false)
+        }
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onWatching(true)
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); onWatching(false) }
+    }
     val haptic = LocalHapticFeedback.current
     var marked by remember { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -29,6 +50,7 @@ fun RecordingScreen(state: RecorderState, onMark: () -> Unit, onStop: () -> Unit
             clock(state.elapsedMs), Modifier.padding(vertical = 8.dp),
             fontSize = 64.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center,
         )
+        if (waveform) Waveform(levels, state.paused, state.silenced, Modifier.padding(vertical = 16.dp))
         if (state.silenced) Card(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Default.MicOff, null)

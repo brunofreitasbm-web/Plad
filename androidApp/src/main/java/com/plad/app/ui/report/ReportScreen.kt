@@ -43,7 +43,16 @@ fun ReportScreen(
     onKeepAudio: (Boolean) -> Unit = {},
     startInternal: Boolean = false,
     startAttachPdf: Boolean = false,
+    speakerPrompt: Boolean = false,
+    onSaveSpeakerNames: (Map<String, String>) -> Unit = {},
+    now: Long = System.currentTimeMillis(),
 ) {
+    // os nomes escolhidos valem em tudo que aparece aqui; os rótulos originais continuam nos trechos guardados
+    val rawReport = report
+    val report = remember(rawReport, rec.speakerNames) { rawReport?.withNames(rec.speakerNames) }
+    val rawSegments = segments
+    val segments = remember(rawSegments, rec.speakerNames) { rawSegments.withNames(rec.speakerNames) }
+    var askDismissed by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var sharing by remember { mutableStateOf(false) }
     var snippetOf by remember { mutableStateOf<Item?>(null) }
@@ -81,12 +90,13 @@ fun ReportScreen(
             ScrollableTabRow(tab, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
                 tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, Modifier.heightIn(min = 48.dp), text = { Text(t) }) }
             }
+            if (!askDismissed && tab != 4 && SpeakerNames.shouldAsk(rec, rawSegments, speakerPrompt, now)) SpeakerAsk({ tab = 4 }, { askDismissed = true })
             when (tab) {
                 0 -> AnalysisTab(report.analise, itemsPerBlock) { snippetOf = it }
                 1 -> MinutesTab(report, itemsPerBlock) { snippetOf = it }
                 2 -> if (report.mapaMarkdown.isBlank()) Text("Não há mapa para esta conversa.", Modifier.padding(24.dp)) else MindMap(report.mapaMarkdown, dark, Modifier.fillMaxSize())
                 3 -> ChatTab(ask)
-                else -> TranscriptTab(segments)
+                else -> TranscriptTab(rawSegments, segments, rec.speakerNames, rawReport?.ata?.participantes.orEmpty(), onSaveSpeakerNames)
             }
         }
     }
@@ -192,9 +202,74 @@ private fun SegmentRow(s: Segment) = Column {
 }
 
 @Composable
-private fun TranscriptTab(segments: List<Segment>) {
+private fun SpeakerAsk(onName: () -> Unit, onDismiss: () -> Unit) = Card(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+) {
+    Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Quem são essas pessoas?", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(onName, Modifier.heightIn(min = 48.dp)) { Text("Dar nome") }
+        TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Agora não") }
+    }
+}
+
+@Composable
+private fun TranscriptTab(
+    rawSegments: List<Segment>, segments: List<Segment>, names: Map<String, String>, suggestions: List<String>,
+    onSave: (Map<String, String>) -> Unit,
+) {
+    var editing by remember { mutableStateOf<SpeakerInfo?>(null) }
+    val speakers = remember(rawSegments, names) { SpeakerNames.speakers(rawSegments, names) }
     if (segments.isEmpty()) Text("A transcrição não ficou guardada neste aparelho.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
-    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(segments) { SegmentRow(it) } }
+    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (speakers.size >= 2) item(key = "quem-falou") { WhoSpoke(speakers) { editing = it } }
+        items(segments) { SegmentRow(it) }
+    }
+    editing?.let { sp ->
+        SpeakerDialog(sp, names[sp.label].orEmpty(), suggestions.filter { s -> s.isNotBlank() && speakers.none { it.name == s } }.distinct(), { editing = null }) { value ->
+            editing = null
+            onSave(if (value.isBlank()) names - sp.label else names + (sp.label to value))
+        }
+    }
+}
+
+/** Uma linha por falante: nome atual, tempo de fala e um trecho de exemplo. Tocar abre a edição. */
+@Composable
+private fun WhoSpoke(speakers: List<SpeakerInfo>, onEdit: (SpeakerInfo) -> Unit) =
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Quem falou", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            speakers.forEach { sp ->
+                Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Mudar o nome") { onEdit(sp) }.padding(vertical = 6.dp)) {
+                    Text("${sp.name} · ${SpeakerNames.speakTime(sp.speakMs)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("“${sp.sample}”", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+
+@Composable
+private fun SpeakerDialog(sp: SpeakerInfo, current: String, suggestions: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quem é ${sp.label}?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value, { value = it.take(SpeakerNames.MAX_NAME) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nome") })
+                Text("“${sp.sample}”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (suggestions.isNotEmpty()) {
+                    Text("Da ata:", style = MaterialTheme.typography.labelLarge)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        suggestions.forEach { AssistChip({ value = it.take(SpeakerNames.MAX_NAME) }, { Text(it) }, Modifier.heightIn(min = 48.dp)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ onSave(value.trim()) }, Modifier.heightIn(min = 48.dp)) { Text("Salvar") } },
+        dismissButton = { TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Cancelar") } },
+    )
 }
 
 private data class Msg(val mine: Boolean, val text: String)

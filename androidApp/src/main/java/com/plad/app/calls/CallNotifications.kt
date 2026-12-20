@@ -18,7 +18,7 @@ object CallNotifications {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Chamadas", NotificationManager.IMPORTANCE_DEFAULT))
         val go = PendingIntent.getActivity(ctx, 0,
             Intent(ctx, StartRecordingActivity::class.java).putExtra(StartRecordingActivity.EXTRA_SOURCE, source), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(ID, Notification.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        nm.notify(ID, Notification.Builder(ctx, CHANNEL).setSmallIcon(com.plad.app.R.drawable.ic_stat_plad)
             .setContentTitle("Gravar esta chamada?").setContentText("Toque para começar. Use o viva-voz.")
             .setContentIntent(go).setAutoCancel(true).setTimeoutAfter(60_000).build())
     }

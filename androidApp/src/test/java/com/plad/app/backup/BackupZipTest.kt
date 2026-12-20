@@ -20,6 +20,7 @@ private class MemRecordings : RecordingRepository {
     val segs = mutableMapOf<Long, List<Segment>>(); val reports = mutableMapOf<Long, Report>()
     override suspend fun insert(r: Recording): Long { val id = rows.value.size + 1L; rows.value += r.copy(id = id); return id }
     override suspend fun update(r: Recording) { rows.value = rows.value.map { if (it.id == r.id) r else it } }
+    override suspend fun delete(id: Long) { rows.value = rows.value.filter { it.id != id } }
     override suspend fun get(id: Long) = rows.value.find { it.id == id }
     override fun observeAll(): Flow<List<Recording>> = rows
     override suspend fun saveSegments(recordingId: Long, segments: List<Segment>) { segs[recordingId] = segments }

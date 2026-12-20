@@ -23,7 +23,19 @@ import com.plad.app.recording.RecorderController
 import com.plad.app.work.ProcessingQueue
 import com.plad.app.ui.home.HomeScreen
 import com.plad.app.ui.home.homeRows
+import com.plad.app.ui.home.HomeFilter
 import com.plad.app.ui.home.HomeRow
+import com.plad.app.ui.home.RowAction
+import com.plad.app.ui.home.availableFilters
+import com.plad.app.ui.home.orderRecordings
+import com.plad.app.export.buildReportFile
+import com.plad.app.export.shareReportFile
+import android.widget.Toast
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import com.plad.shared.settings.AppearanceSettings
 import com.plad.app.ui.recording.RecordingScreen
 import com.plad.app.ui.report.ReportScreen
 import com.plad.app.ui.settings.DataActions
@@ -32,6 +44,7 @@ import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
+import com.plad.shared.settings.RecordingSettings
 import com.plad.shared.settings.AnalysisSettings
 import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
@@ -43,6 +56,7 @@ import kotlinx.coroutines.launch
 fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolean, attachPdf: Boolean) -> Unit) {
     val g = AppGraph
     val ctx = LocalContext.current
+    val appScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     PladTheme(g.settings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val nav = rememberNavController()
@@ -52,8 +66,17 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                     val pending by g.glossary.observePending().collectAsState(emptyList())
                     val recorder by RecorderController.state.collectAsState()
                     var query by rememberSaveable { mutableStateOf("") }
-                    val rows by produceState(emptyList<HomeRow>(), recs, query) { value = homeRows(g.recordings, recs, query) }
+                    var filter by rememberSaveable { mutableStateOf(HomeFilter.ALL) }
+                    val filters = availableFilters(recs)
+                    val shown = if (filter in filters) filter else HomeFilter.ALL   // sem nada a filtrar, volta para "Todas"
+                    // na busca vale tudo (inclusive arquivadas); sem busca, o filtro escolhido
+                    val ordered = if (query.isBlank()) orderRecordings(recs, shown) else recs.sortedBy { it.archived }
+                    val rows by produceState(emptyList<HomeRow>(), ordered, query) { value = homeRows(g.recordings, ordered, query) }
                     val scope = rememberCoroutineScope()
+                    val swipeRight by g.settings.flow(AppearanceSettings.swipeRight).collectAsState(g.settings.get(AppearanceSettings.swipeRight))
+                    val swipeLeft by g.settings.flow(AppearanceSettings.swipeLeft).collectAsState(g.settings.get(AppearanceSettings.swipeLeft))
+                    val undoSeconds by g.settings.flow(AppearanceSettings.undoSeconds).collectAsState(g.settings.get(AppearanceSettings.undoSeconds))
+                    val longPress by g.settings.flow(AppearanceSettings.longPressMenu).collectAsState(g.settings.get(AppearanceSettings.longPressMenu))
                     fun go() { if (!recorder.recording) RecorderController.start(ctx); nav.navigate("recording") }
                     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) go() }
                     HomeScreen(
@@ -64,13 +87,42 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         },
                         onSettings = { nav.navigate("settings") },
                         onSaveTerm = { e -> scope.launch { g.glossary.upsert(e) } },
+                        filters = filters, filter = shown, onFilter = { filter = it },
+                        onAction = { rec, a ->
+                            // lê de novo do banco: o cartão pode estar desatualizado
+                            scope.launch {
+                                g.recordings.get(rec.id)?.let {
+                                    g.recordings.update(when (a) {
+                                        RowAction.PIN -> it.copy(pinned = !it.pinned)
+                                        RowAction.STAR -> it.copy(starred = !it.starred)
+                                        RowAction.ARCHIVE -> it.copy(archived = !it.archived)
+                                        else -> it
+                                    })
+                                }
+                            }
+                        },
+                        onSave = { rec, f ->
+                            scope.launch {
+                                runCatching { shareReportFile(ctx, buildReportFile(ctx, rec, g.recordings.report(rec.id)!!, f), f) }
+                                    .onFailure { Toast.makeText(ctx, "Não consegui gerar o arquivo.", Toast.LENGTH_LONG).show() }
+                            }
+                        },
+                        onDelete = { rec ->
+                            // escopo do app: a barra "Desfazer" pode fechar depois de sair da tela
+                            appScope.launch {
+                                ProcessingQueue.cancel(ctx, rec.id)
+                                g.recordings.delete(rec.id)
+                                rec.audioPath?.let { File(it).delete() }
+                            }
+                        },
+                        swipeRight = swipeRight, swipeLeft = swipeLeft, undoSeconds = undoSeconds, longPressMenu = longPress,
                     )
                 }
                 composable("recording") {
                     val st by RecorderController.state.collectAsState()
                     var was by remember { mutableStateOf(false) }
                     LaunchedEffect(st.recording) { if (st.recording) was = true else if (was) nav.popBackStack() }
-                    RecordingScreen(st, { RecorderController.mark(ctx) }, { RecorderController.stop(ctx) })
+                    RecordingScreen(st, { RecorderController.mark(ctx) }, { RecorderController.stop(ctx) }, waveform = g.settings.get(RecordingSettings.waveform))
                 }
                 composable("report/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments!!.getLong("id")
@@ -96,6 +148,8 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         onKeepAudio = { keep -> scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(keepAudio = keep)) } } },
                         startInternal = g.settings.get(WhatsappSettings.version) == "internal", startAttachPdf = g.settings.get(WhatsappSettings.attachPdf),
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                        speakerPrompt = g.settings.get(AppearanceSettings.speakerPrompt),
+                        onSaveSpeakerNames = { names -> scope.launch { SpeakerNames.save(g.recordings, id, names) { ProcessingQueue.enqueueDriveSync(ctx, it) } } },
                     )
                 }
                 composable("settings") { SettingsScreen(g.settings, { nav.popBackStack() }, glossary = g.glossary, extra = { DataActions() }) }

@@ -3,13 +3,15 @@ package com.plad.shared.export
 import com.plad.shared.model.Item
 import com.plad.shared.model.Recording
 import com.plad.shared.model.Report
+import com.plad.shared.model.withNames
 
 object WhatsAppMessageBuilder {
     /**
      * [internal] = false (participantes): só deliberações, encaminhamentos, pendências e próximos passos.
      * Riscos, objeções, chance de fechar e recomendações só entram na versão interna.
      */
-    fun build(rec: Recording, report: Report, internal: Boolean, header: String, footer: String, emojis: Boolean, includeRisks: Boolean = true): String {
+    fun build(rec: Recording, rawReport: Report, internal: Boolean, header: String, footer: String, emojis: Boolean, includeRisks: Boolean = true): String {
+        val report = rawReport.withNames(rec.speakerNames)   // a versão para participantes continua sem a análise interna
         val out = StringBuilder()
         if (header.isNotBlank()) out.append(header.trim()).append("\n\n")
         out.append("*Reunião – ${report.titulo}*\n")

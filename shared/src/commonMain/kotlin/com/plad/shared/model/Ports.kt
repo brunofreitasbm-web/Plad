@@ -13,6 +13,8 @@ data class TranscriptResult(val remoteId: String, val segments: List<Segment>)
 interface RecordingRepository {
     suspend fun insert(r: Recording): Long
     suspend fun update(r: Recording)
+    /** Apaga a gravação, os trechos, os destaques e o relatório (e a busca). Os arquivos de áudio são de quem chama. */
+    suspend fun delete(id: Long)
     suspend fun get(id: Long): Recording?
     fun observeAll(): Flow<List<Recording>>
     suspend fun saveSegments(recordingId: Long, segments: List<Segment>)
