@@ -24,4 +24,8 @@ object PrivacySettings {
         val ready = r.readyAt ?: return false
         return r.status == Status.READY && !r.keepAudio && r.audioDeletedAt == null && now - ready >= wait
     }
+
+    /** Apagar o texto local só depois que o Drive já recebeu o relatório, ou se o Drive não vai precisar dele. */
+    fun transcriptDroppable(r: Recording, keepTranscript: Boolean, driveOn: Boolean, driveSendsTranscript: Boolean): Boolean =
+        !keepTranscript && r.status == Status.READY && (r.driveDocId != null || !driveOn || !driveSendsTranscript)
 }

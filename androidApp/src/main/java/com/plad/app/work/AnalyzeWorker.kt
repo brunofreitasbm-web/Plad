@@ -4,12 +4,12 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.plad.app.AppGraph
-import com.plad.shared.ai.ClaudeException
 import com.plad.shared.ai.ReportBuilder
+import com.plad.shared.model.Recording
+import com.plad.shared.model.RecordingRepository
 import com.plad.shared.model.Status
 import com.plad.shared.settings.KnowledgeSettings
 import kotlinx.coroutines.CancellationException
-import java.io.IOException
 
 /** Entrada: inputData "recordingId" (Long). Em qualquer falha a transcrição e o áudio ficam intactos. */
 class AnalyzeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -20,19 +20,22 @@ class AnalyzeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val glossary = AppGraph.glossary.forContext(rec.client, null, AppGraph.settings.get(KnowledgeSettings.termsSent))
             val report = ReportBuilder(AppGraph.llm, AppGraph.settings).build(rec, repo.segments(rec.id), glossary)
             repo.saveReport(rec.id, report)
-            // etiquetas ficam no Report; Recording só guarda o título
-            repo.update(rec.copy(title = report.titulo.ifBlank { rec.title }, status = Status.READY, readyAt = System.currentTimeMillis(), error = null))
+            finishAnalysis(repo, rec, report.titulo)
             return Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Sem internet ou Claude sobrecarregado: a fila tenta de novo, até MAX_TRIES.
-            val transient = e is IOException || (e is ClaudeException && e.retryable)
-            if (transient && runAttemptCount < MAX_TRIES) return Result.retry()
-            repo.update(rec.copy(status = Status.ERROR, error = e.message ?: "Falha ao gerar a análise."))
+            if (shouldRetry(e, runAttemptCount)) return Result.retry()
+            repo.get(rec.id)?.let { repo.update(it.copy(status = Status.ERROR, error = e.message ?: "Falha ao gerar a análise.")) }
             return Result.failure()
         }
     }
+}
 
-    private companion object { const val MAX_TRIES = 5 }
+/** Relê a gravação antes de gravar: título, cliente ou foco mudados durante a análise não são sobrescritos. [read] é a gravação que a análise leu. */
+internal suspend fun finishAnalysis(repo: RecordingRepository, read: Recording, reportTitle: String) {
+    val cur = repo.get(read.id) ?: return
+    val title = if (cur.title == read.title) reportTitle.ifBlank { cur.title } else cur.title   // renomeou no meio: vale o nome do usuário
+    repo.update(cur.copy(title = title, status = Status.READY, readyAt = System.currentTimeMillis(), error = null))
 }

@@ -22,4 +22,14 @@ class AudioCleanupRuleTest {
         assertTrue(audioExpired(rec(), "48h", 1000 + 48 * h))
     }
     @Test fun alreadyDeletedIsSkipped() = assertFalse(audioExpired(rec().copy(audioDeletedAt = 5), "now", 99 * h))
+
+    private fun drop(r: Recording, keep: Boolean = false, drive: Boolean = true, sends: Boolean = true) =
+        com.plad.shared.settings.PrivacySettings.transcriptDroppable(r, keep, drive, sends)
+
+    @Test fun transcriptWaitsForDriveWhenItWillBeSent() {
+        assertFalse(drop(rec()))                                   // READY, Drive ligado, ainda sem driveDocId
+        assertTrue(drop(rec().copy(driveDocId = "d")))
+        assertTrue(drop(rec(), drive = false)); assertTrue(drop(rec(), sends = false))
+        assertFalse(drop(rec().copy(driveDocId = "d"), keep = true)); assertFalse(drop(rec(Status.ANALYZING), drive = false))
+    }
 }

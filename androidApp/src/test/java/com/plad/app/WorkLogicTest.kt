@@ -137,6 +137,42 @@ class WorkLogicTest {
         assertNotNull(rec.get(a)!!.audioDeletedAt); assertNull(rec.get(a)!!.audioPath); assertNull(rec.get(b)!!.audioDeletedAt)
     }
 
+    @Test fun finishAnalysisKeepsEditsMadeMeanwhile() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1, title = "", status = Status.ANALYZING))
+        val stale = rec.get(id)!!
+        rec.update(stale.copy(client = "Acme", focus = com.plad.shared.model.Focus.SALES))      // usuário mudou durante a análise
+        com.plad.app.work.finishAnalysis(rec, stale, "Reunião X")
+        val r = rec.get(id)!!
+        assertEquals("Acme", r.client); assertEquals(com.plad.shared.model.Focus.SALES, r.focus)
+        assertEquals("Reunião X", r.title); assertEquals(Status.READY, r.status)
+        rec.update(r.copy(title = "Meu nome")); com.plad.app.work.finishAnalysis(rec, r.copy(title = "Reunião X"), "Outro")
+        assertEquals("Meu nome", rec.get(id)!!.title)
+    }
+
+    @Test fun markAudioDeletedKeepsEditsMadeMeanwhile() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1, audioPath = "x", status = Status.READY))
+        rec.update(rec.get(id)!!.copy(title = "Novo", client = "Acme"))
+        com.plad.app.work.markAudioDeleted(rec, id, 9)
+        val r = rec.get(id)!!; assertEquals("Novo", r.title); assertEquals("Acme", r.client); assertNull(r.audioPath); assertEquals(9L, r.audioDeletedAt)
+    }
+
+    @Test fun cleanupKeepsTranscriptUntilDriveDelivered() = runBlocking {
+        settings.set(PrivacySettings.keepTranscript, false)
+        val a = rec.insert(Recording(startedAt = 1, status = Status.READY, readyAt = 0, keepAudio = true))
+        val b = rec.insert(Recording(startedAt = 1, status = Status.READY, readyAt = 0, keepAudio = true, driveDocId = "d"))
+        settings.set(com.plad.shared.settings.ConnectionSettings.driveTranscript, true)
+        for (i in listOf(a, b)) rec.saveSegments(i, listOf(Segment(0, "A", 0, 1, "oi")))
+        cleanup(rec, settings, now = 1)
+        assertEquals(1, rec.segments(a).size); assertEquals(0, rec.segments(b).size)
+    }
+
+    @Test fun retryOnlyForTransientErrorsUnderTheLimit() {
+        val tr = com.plad.shared.ai.ClaudeException(429, "429", retryable = true)
+        assertTrue(com.plad.app.work.shouldRetry(tr, 0)); assertTrue(com.plad.app.work.shouldRetry(java.io.IOException(), 3))
+        assertFalse(com.plad.app.work.shouldRetry(tr, 4)); assertFalse(com.plad.app.work.shouldRetry(IllegalStateException(), 0))
+        assertFalse(com.plad.app.work.shouldRetry(com.plad.shared.ai.ClaudeException(401, "401", retryable = false), 0))
+    }
+
     @Test fun importCopiesFileAndCreatesRecording() = runBlocking {
         AppGraph.recordings = rec
         val src = File(dir, "reuniao.mp3").apply { writeBytes(ByteArray(5) { 1 }) }
