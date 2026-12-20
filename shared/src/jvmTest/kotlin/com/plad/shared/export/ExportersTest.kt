@@ -45,4 +45,19 @@ class ExportersTest {
         assertContains(html, "Transcrição"); assertContains(html, "<b>Ana</b> (1:05): Bom dia")
         assertContains(MarkdownExporter.export(rec, report), "## Análise e conhecimento")
     }
+
+    @Test fun participantsPdfNeverCarriesInternalAnalysis() {
+        val full = Report(
+            titulo = "Reunião", resumo = "Resumo ok", tarefas = listOf(Item("TAREFA-OK")),
+            analise = Analysis(
+                insights = listOf(Item("INSIGHT-SECRETO")), riscos = listOf(Item("RISCO-SECRETO")), pendencias = listOf(Item("PENDENCIA-OK")),
+                recomendacoes = listOf(Item("RECOMENDACAO-SECRETA")), chanceFechar = "alta", justificativaChance = "JUSTIFICATIVA-SECRETA",
+            ),
+            ata = Minutes(deliberacoes = listOf(Item("DELIBERACAO-OK"))), mapaMarkdown = "# Mapa\n- MAPA-SECRETO", etiquetas = listOf("ETIQUETA-SECRETA"),
+        )
+        val html = reportToHtml(rec, full.forParticipants(), includeTranscript = false, segments = segs)
+        listOf("INSIGHT-SECRETO", "RISCO-SECRETO", "RECOMENDACAO-SECRETA", "JUSTIFICATIVA-SECRETA", "MAPA-SECRETO", "ETIQUETA-SECRETA", "Chance de fechar", "Bom dia")
+            .forEach { assertFalse(it in html, it) }
+        listOf("TAREFA-OK", "PENDENCIA-OK", "DELIBERACAO-OK", "Resumo ok").forEach { assertTrue(it in html, it) }
+    }
 }
