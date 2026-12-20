@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plad_shortcut_record">Gravar agora</string>
+    <string name="plad_accessibility_description">Permite ao Plad perceber uma chamada do Meet ou do WhatsApp e gravar o áudio dela, sempre com a sua confirmação.</string>
+</resources>
