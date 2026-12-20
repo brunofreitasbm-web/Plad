@@ -35,17 +35,21 @@ class DataStoreSettingsStore(
     override fun <T : Any> set(s: Setting<T>, value: T) {
         cache.update { it + (s.key to value) }
         if (s.isSecret()) secrets.edit().putString(s.key, value as String).apply()
-        else scope.launch { ds.edit { it[keyOf(s.key, value)] = value } }
+        else write { ds.edit { it[keyOf(s.key, value)] = value } }
     }
 
     override fun reset(s: Setting<*>) {
         cache.update { it - s.key }
         if (s.isSecret()) secrets.edit().remove(s.key).apply()
-        else scope.launch { ds.edit { p -> p.asMap().keys.filter { it.name == s.key }.forEach { p.remove(it) } } }
+        else write { ds.edit { p -> p.asMap().keys.filter { it.name == s.key }.forEach { p.remove(it) } } }
     }
 
+    private var last: Job? = null
+    /** Grava em disco na ordem em que os ajustes foram mudados. */
+    @Synchronized private fun write(block: suspend () -> Unit) { val prev = last; last = scope.launch { prev?.join(); block() } }
+
     /** Espera as gravações pendentes no disco (usado nos testes). */
-    suspend fun flush() { ds.edit { } }
+    suspend fun flush() { last?.join() }
 
     @Suppress("UNCHECKED_CAST")
     private fun keyOf(name: String, v: Any): Preferences.Key<Any> = when (v) {

@@ -49,7 +49,7 @@ fun TermEditDialog(entry: GlossaryEntry?, onSave: (GlossaryEntry) -> Unit, onDis
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(term, { term = it }, label = { Text("Termo ou sigla") }, singleLine = true)
                 OutlinedTextField(expansion, { expansion = it }, label = { Text("Significa") }, singleLine = true)
-                OutlinedTextField(definition, { definition = it }, label = { Text("Explicação curta (opcional)") })
+                OutlinedTextField(definition, { definition = it }, label = { Text("Explicação curta (opcional)") }, singleLine = true)
             }
         },
         confirmButton = {

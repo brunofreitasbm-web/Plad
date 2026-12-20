@@ -6,7 +6,8 @@ import com.plad.app.settings.DataStoreSettingsStore
 import com.plad.shared.settings.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,10 +38,10 @@ class DataStoreSettingsStoreTest {
     @Test fun persistsAcrossInstances() = runTest {
         fun open(scope: CoroutineScope) = DataStoreSettingsStore(ctx, plain(), name = "persist", scope = scope)
         val s1 = CoroutineScope(Job()); val a = open(s1)
-        a.set(num, 7); a.set(key, "sk-segredo-123"); a.flush(); s1.cancel()   // um DataStore ativo por arquivo
+        a.set(num, 7); a.set(key, "sk-segredo-123"); a.flush(); s1.coroutineContext.job.cancelAndJoin()   // um DataStore ativo por arquivo
         val s2 = CoroutineScope(Job()); val b = open(s2)
         assertEquals(7, b.get(num)); assertEquals("sk-segredo-123", b.get(key))
-        b.reset(num); b.flush(); s2.cancel()
+        b.reset(num); b.flush(); s2.coroutineContext.job.cancelAndJoin()
         assertEquals(10, open(CoroutineScope(Job())).get(num))
     }
 
