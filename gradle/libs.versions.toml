@@ -15,6 +15,7 @@ lifecycle = "2.9.0"
 navigation = "2.9.0"
 securityCrypto = "1.1.0-alpha06"
 robolectric = "4.14.1"
+datetime = "0.6.2"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -44,6 +45,7 @@ glance = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 glance-m3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
