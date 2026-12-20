@@ -1,5 +1,6 @@
 package com.plad.app.ui.settings
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,8 +27,12 @@ fun ColumnScope.DataActions() {
     fun backup() = BackupZip(AppGraph.recordings, AppGraph.glossary, AppGraph.settings)
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        DriveClient.saveResult(ctx, it.data); driveOn = DriveClient.connected(ctx)
-        msg = if (driveOn) "Google Drive conectado." else "Não deu para conectar. Tente de novo."
+        // O Google devolve erro (e não só "cancelado") quando o app ainda não foi configurado no Google Cloud: nunca deixe isso derrubar o app.
+        msg = if (it.resultCode != Activity.RESULT_OK) "Conexão cancelada."
+        else runCatching { DriveClient.saveResult(ctx, it.data) }
+            .fold({ "Google Drive conectado." }, { e -> DriveClient.explain(e) })
+        driveOn = runCatching { DriveClient.connected(ctx) }.getOrDefault(false)
+        if (!driveOn && msg == "Google Drive conectado.") msg = "Não deu para conectar. Tente de novo."
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
@@ -45,9 +50,13 @@ fun ColumnScope.DataActions() {
         Text("Dados", style = MaterialTheme.typography.titleMedium)
         OutlinedButton({
             if (driveOn) { DriveClient.disconnect(ctx); driveOn = false; msg = "Google Drive desconectado." }
-            else scope.launch { runCatching { DriveClient.consentIntent(ctx) }.onSuccess { pi ->
-                if (pi != null) consent.launch(IntentSenderRequest.Builder(pi).build()) else { driveOn = DriveClient.connected(ctx); msg = "Google Drive conectado." }
-            }.onFailure { msg = "Não deu para abrir o login do Google." } }
+            else scope.launch {
+                msg = runCatching {
+                    val pi = DriveClient.consentIntent(ctx)
+                    if (pi != null) { consent.launch(IntentSenderRequest.Builder(pi).build()); "" }
+                    else { driveOn = DriveClient.connected(ctx); "Google Drive conectado." }
+                }.getOrElse { e -> DriveClient.explain(e) }
+            }
         }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (driveOn) "Desconectar o Google Drive" else "Conectar o Google Drive") }
         OutlinedButton({ export.launch("plad-backup.zip") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Salvar um backup") }
         OutlinedButton({ import.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Restaurar um backup") }
