@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.security.crypto); implementation(libs.serialization.json)
     implementation(libs.coroutines.core)
     implementation(libs.play.auth)
+    implementation(libs.biometric)
     testImplementation(libs.kotlin.test); testImplementation(libs.robolectric)
     testImplementation(libs.room.testing); testImplementation(libs.coroutines.test)
     // Task 5 (UI): testes de tela com Robolectric

@@ -1,6 +1,8 @@
 package com.plad.app.ui.report
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +39,10 @@ fun ReportScreen(
     onShareWhatsApp: (text: String, internal: Boolean, attachPdf: Boolean) -> Unit,
     onBack: () -> Unit,
     dark: Boolean = false,
+    onRetry: () -> Unit = {},
+    onKeepAudio: (Boolean) -> Unit = {},
+    startInternal: Boolean = false,
+    startAttachPdf: Boolean = false,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var sharing by remember { mutableStateOf(false) }
@@ -59,8 +65,14 @@ fun ReportScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            if (rec.audioPath != null && rec.audioDeletedAt == null) KeepAudioRow(rec.keepAudio, onKeepAudio)
             if (report == null) {
-                Text(
+                if (rec.status == Status.ERROR) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Não consegui terminar esta gravação. Seu áudio está guardado, é só tentar de novo.", style = MaterialTheme.typography.bodyLarge)
+                        Button(onRetry, Modifier.heightIn(min = 48.dp)) { Text("Tentar de novo") }
+                    }
+                } else Text(
                     if (rec.status == Status.READY) "Não encontrei o relatório desta gravação." else statusLabel(rec.status),
                     Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge,
                 )
@@ -79,7 +91,19 @@ fun ReportScreen(
         }
     }
     snippetOf?.let { SnippetDialog(it, segments) { snippetOf = null } }
-    if (sharing) WhatsAppSheet(buildMessage, { sharing = false }) { text, internal, pdf -> sharing = false; onShareWhatsApp(text, internal, pdf) }
+    if (sharing) WhatsAppSheet(buildMessage, startInternal, startAttachPdf, { sharing = false }) { text, internal, pdf -> sharing = false; onShareWhatsApp(text, internal, pdf) }
+}
+
+@Composable
+private fun KeepAudioRow(keep: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(keep, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text("Manter este áudio")
+        Text("O áudio desta conversa não será apagado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Switch(keep, null)
 }
 
 @Composable
@@ -212,9 +236,9 @@ private fun ChatTab(ask: suspend (String) -> String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WhatsAppSheet(buildMessage: (Boolean) -> String, onDismiss: () -> Unit, onSend: (String, Boolean, Boolean) -> Unit) {
-    var internal by remember { mutableStateOf(false) }
-    var attachPdf by remember { mutableStateOf(false) }
+private fun WhatsAppSheet(buildMessage: (Boolean) -> String, startInternal: Boolean, startAttachPdf: Boolean, onDismiss: () -> Unit, onSend: (String, Boolean, Boolean) -> Unit) {
+    var internal by remember { mutableStateOf(startInternal) }
+    var attachPdf by remember { mutableStateOf(startAttachPdf) }
     var text by remember(internal) { mutableStateOf(buildMessage(internal)) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
