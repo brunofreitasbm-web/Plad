@@ -71,4 +71,16 @@ class ReportBuilderTest {
         val a = ReportBuilder(FakeLlm(mutableListOf(j)), MemorySettingsStore()).build(rec, segs, emptyList())   // AUTO: vale o Claude
         assertNull(a.analise.chanceFechar)
     }
+
+    @Test fun withoutSpeakersPromptsInferenceAndShowsHonestNote() = runTest {
+        val voz = listOf(Segment(1, "Voz", 0, 5000, "Vamos falar do CPL"))
+        val llm = FakeLlm(mutableListOf(json))
+        val r = ReportBuilder(llm, MemorySettingsStore()).build(rec, voz, emptyList())
+        assertTrue("SEM inventar nomes" in llm.calls[0].second)
+        assertEquals(listOf(ReportPrompts.NO_SPEAKER_NOTE), r.ata.participantes)
+        assertNull(r.analise.insights[0].falante)
+        val normal = FakeLlm(mutableListOf(json))
+        ReportBuilder(normal, MemorySettingsStore()).build(rec, segs, emptyList())
+        assertFalse("SEM inventar nomes" in normal.calls[0].second)
+    }
 }

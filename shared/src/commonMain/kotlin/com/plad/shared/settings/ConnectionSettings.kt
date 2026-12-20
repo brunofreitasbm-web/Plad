@@ -22,6 +22,21 @@ object ConnectionSettings {
         "Conexões", "Modelo do Claude", "Modelos menores custam menos, mas analisam com menos profundidade.",
     )
 
+    // region DeepSeek
+    val deepseekKey = text("conn.deepseekKey", "", "Conexões", "Chave do DeepSeek",
+        "Cole aqui a chave criada em platform.deepseek.com. Fica guardada com criptografia no celular.", secret = true)
+    val llmProvider = choice("conn.llmProvider", "claude", listOf("claude" to "Claude", "deepseek" to "DeepSeek"), "Conexões", "IA da análise",
+        "Quem escreve o relatório e aprende o glossário.")
+    val asrProvider = choice("conn.asrProvider", "assemblyai", listOf("assemblyai" to "AssemblyAI (separa os falantes)", "deepseek" to "DeepSeek (sem separar os falantes)"),
+        "Conexões", "Serviço de voz para texto", "O DeepSeek não separa quem falou e transcreve em pedaços de até 2 minutos.")
+    val deepseekModel = choice("conn.deepseekModel", "deepseek-flash", listOf("deepseek-flash" to "DeepSeek Flash (mais barato)", "deepseek-v4-pro" to "DeepSeek V4 Pro (mais capaz)"),
+        "Conexões", "Modelo do DeepSeek")
+    val deepseekThinking = switch("conn.deepseekThinking", false, "Conexões", "Raciocínio do DeepSeek",
+        "Ligado, o modelo pensa antes de responder: mais lento e mais caro. Desligado é o melhor para relatórios.", advanced = true)
+    val asrChunkSec = slider("conn.asrChunkSec", 100, 30, 110, "Conexões", "Tamanho de cada pedaço de áudio no DeepSeek", unit = "s",
+        help = "O DeepSeek aceita no máximo 120 segundos por envio, então o áudio é cortado em pedaços deste tamanho.", advanced = true)
+    // endregion
+
     // Task 4: Google Drive
     private const val DRIVE_GROUP = "Conexões"
     val driveOn = switch("conn.drive.on", true, DRIVE_GROUP, "Enviar relatórios ao Google Drive", "Envia só textos, nunca o áudio. Precisa entrar com a conta Google.")
@@ -39,5 +54,6 @@ object ConnectionSettings {
     val all: List<Setting<*>> = listOf(
         assemblyKey, maxSpeakers, vocabLimit, speakerLabels, language, // Task 2 + Correções
         claudeKey, claudeModel, // Task 3
+        deepseekKey, llmProvider, asrProvider, deepseekModel, deepseekThinking, asrChunkSec, // DeepSeek
     ) + drive // Task 4
 }

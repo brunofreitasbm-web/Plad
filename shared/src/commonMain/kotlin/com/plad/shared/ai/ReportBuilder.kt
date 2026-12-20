@@ -22,13 +22,14 @@ class ReportBuilder(private val llm: Llm, private val settings: SettingsStore) {
     suspend fun build(rec: Recording, segments: List<Segment>, glossary: List<GlossaryEntry>): Report {
         if (segments.none { s -> s.text.any { it.isLetterOrDigit() } })
             return Report(titulo = rec.title.ifBlank { "Gravação sem fala" }, resumo = "Não houve fala nesta gravação.")
-        val prompt = userPrompt(rec, glossary)
+        val noSpeakers = segments.all { it.speaker == ReportPrompts.NO_SPEAKER }
+        val prompt = userPrompt(rec, glossary) + if (noSpeakers) "\n\n" + ReportPrompts.NO_SPEAKER_RULES else ""
         val context = transcriptContext(rec, segments)
         var last: Exception? = null
         repeat(2) { attempt ->
             val retry = if (attempt == 0) "" else "\n\nSua resposta anterior não era um JSON válido. Responda SOMENTE com o JSON pedido."
             val raw = llm.complete(ReportPrompts.RULES, prompt + retry, context, MAX_TOKENS)
-            try { return finish(parse(raw), rec) } catch (e: Exception) { last = e }
+            try { return finish(parse(raw), rec).let { if (noSpeakers) withoutSpeakers(it) else it } } catch (e: Exception) { last = e }
         }
         throw ReportParseException("A IA não devolveu um relatório legível. A transcrição foi mantida; tente gerar de novo.", last)
     }
@@ -37,6 +38,17 @@ class ReportBuilder(private val llm: Llm, private val settings: SettingsStore) {
         val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
         require(a in 0 until b) { "sem JSON" }
         return json.decodeFromString(Report.serializer(), raw.substring(a, b + 1))
+    }
+
+    /** Sem falantes reais, o relatório não mostra nomes de falantes: a IA os teria inventado. */
+    private fun withoutSpeakers(r: Report): Report {
+        fun l(items: List<Item>) = items.map { it.copy(falante = null) }
+        val a = r.analise; val m = r.ata
+        return r.copy(
+            tarefas = l(r.tarefas),
+            analise = a.copy(insights = l(a.insights), riscos = l(a.riscos), pendencias = l(a.pendencias), recomendacoes = l(a.recomendacoes)),
+            ata = m.copy(participantes = if (settings.get(S.minutes)) listOf(ReportPrompts.NO_SPEAKER_NOTE) else emptyList(), deliberacoes = l(m.deliberacoes), encaminhamentos = l(m.encaminhamentos)),
+        )
     }
 
     private fun effectiveFocus(rec: Recording): Focus = if (rec.focus != Focus.AUTO) rec.focus else when (settings.get(S.focus)) {

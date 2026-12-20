@@ -9,6 +9,8 @@ import com.plad.shared.model.Recording
 import com.plad.shared.model.RecordingRepository
 import com.plad.shared.model.Status
 import com.plad.shared.model.Transcriber
+import com.plad.shared.net.AsrProgressStore
+import com.plad.shared.net.DeepSeekTranscriber
 import com.plad.shared.net.ResumableTranscriber
 import com.plad.shared.net.TranscriptionException
 import com.plad.shared.settings.ConnectionSettings
@@ -32,7 +34,7 @@ class TranscribeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             val done = transcribe(id, AppGraph.recordings, AppGraph.glossary, AppGraph.settings, AppGraph.transcriber)
             when {
                 done -> Result.success()
-                runAttemptCount + 1 >= MAX_POLL_SLICES -> throw TranscriptionException("A transcrição demorou demais no AssemblyAI.", retryable = false)
+                runAttemptCount + 1 >= MAX_POLL_SLICES -> throw TranscriptionException("A transcrição demorou demais no serviço de voz.", retryable = false)
                 else -> Result.retry()   // ainda processando: a próxima execução só consulta
             }
         } catch (e: CancellationException) {
@@ -40,7 +42,7 @@ class TranscribeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: Exception) {
             // O áudio nunca é tocado aqui. Erro definitivo ou tentativas esgotadas: ERROR; senão a fila tenta de novo com espera.
             val cur = AppGraph.recordings.get(id)
-            val limit = if (cur?.remoteTranscriptId != null) MAX_ATTEMPTS + MAX_POLL_SLICES else MAX_ATTEMPTS   // esperar também gasta tentativas
+            val limit = if (cur?.remoteTranscriptId != null || AppGraph.transcriber is DeepSeekTranscriber) MAX_ATTEMPTS + MAX_POLL_SLICES else MAX_ATTEMPTS   // esperar também gasta tentativas
             val final = (e as? TranscriptionException)?.retryable == false || runAttemptCount + 1 >= limit
             cur?.let {
                 AppGraph.recordings.update(it.copy(error = e.message ?: "Falha ao transcrever.", status = if (final) Status.ERROR else it.status))
@@ -53,7 +55,13 @@ class TranscribeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
 /** true = segmentos salvos; false = o serviço ainda processa (o id remoto já está gravado; chame de novo só para consultar). */
 internal suspend fun transcribe(id: Long, repo: RecordingRepository, glossary: GlossaryRepository, settings: SettingsStore, transcriber: Transcriber): Boolean {
     val rec = repo.get(id) ?: throw TranscriptionException("Gravação $id não encontrada.", retryable = false)
-    val result = if (transcriber is ResumableTranscriber) {
+    val result = if (transcriber is DeepSeekTranscriber) {
+        // Sem id remoto: o progresso (pedaços já transcritos) fica num arquivo ao lado do áudio; cada execução avança até POLL_BUDGET_MS.
+        // shortcut: um JSON por gravação, sem versão; um arquivo corrompido só faz recomeçar do primeiro pedaço.
+        val path = audioFile(rec).path
+        repo.update(rec.copy(status = Status.UPLOADING, error = null))
+        transcriber.transcribeFile(path, progressStore(File(path), id), POLL_BUDGET_MS) ?: return false
+    } else if (transcriber is ResumableTranscriber) {
         // Retomada: transcrição já criada e ainda em andamento. Nunca reenvia o áudio.
         var remoteId = rec.remoteTranscriptId.takeIf { rec.status == Status.TRANSCRIBING }
         if (remoteId == null) {
@@ -71,8 +79,8 @@ internal suspend fun transcribe(id: Long, repo: RecordingRepository, glossary: G
     }
 
     repo.saveSegments(id, result.segments)
-    repo.update((repo.get(id) ?: rec).copy(status = Status.LEARNING, remoteTranscriptId = result.remoteId, error = null))
-    if (settings.get(PrivacySettings.deleteRemote)) {
+    repo.update((repo.get(id) ?: rec).copy(status = Status.LEARNING, remoteTranscriptId = result.remoteId.ifEmpty { null }, error = null))
+    if (result.remoteId.isNotEmpty() && settings.get(PrivacySettings.deleteRemote)) {
         // Falha ao apagar a cópia remota não derruba a transcrição; o id fica guardado na gravação.
         try { transcriber.deleteRemote(result.remoteId) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
@@ -80,10 +88,16 @@ internal suspend fun transcribe(id: Long, repo: RecordingRepository, glossary: G
 }
 
 // shortcut: o contrato Transcriber pede ByteArray; um áudio de 4 h (~60 MB) fica inteiro na memória durante o envio.
-private suspend fun readAudio(rec: Recording): ByteArray {
-    val file = rec.audioPath?.let(::File)?.takeIf { it.exists() }
-        ?: throw TranscriptionException("O arquivo de áudio desta gravação não está mais no celular.", retryable = false)
-    return withContext(Dispatchers.IO) { file.readBytes() }
+private suspend fun readAudio(rec: Recording): ByteArray = audioFile(rec).let { f -> withContext(Dispatchers.IO) { f.readBytes() } }
+
+private fun audioFile(rec: Recording): File = rec.audioPath?.let(::File)?.takeIf { it.exists() }
+    ?: throw TranscriptionException("O arquivo de áudio desta gravação não está mais no celular.", retryable = false)
+
+private fun progressStore(audio: File, id: Long) = object : AsrProgressStore {
+    private val f = File(audio.parentFile, "asr-progress-$id.json")
+    override fun load() = f.takeIf { it.exists() }?.readText()
+    override fun save(json: String) = f.writeText(json)
+    override fun clear() { f.delete() }
 }
 
 private suspend fun vocabulary(client: String?, glossary: GlossaryRepository, settings: SettingsStore): List<String> {

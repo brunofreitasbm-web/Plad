@@ -6,9 +6,12 @@ import com.plad.app.data.RoomGlossaryRepository
 import com.plad.app.data.RoomRecordingRepository
 import com.plad.app.settings.DataStoreSettingsStore
 import com.plad.app.work.AudioCleanupWorker
+import com.plad.app.audio.MediaCodecAudioChunker
 import com.plad.shared.ai.ClaudeLlm
+import com.plad.shared.ai.DeepSeekLlm
 import com.plad.shared.ai.claudeHttpClient
 import com.plad.shared.net.AssemblyAiTranscriber
+import com.plad.shared.net.DeepSeekTranscriber
 import com.plad.shared.settings.ConnectionSettings
 
 /** Injeção manual: monta o AppGraph uma vez; serviços, workers e telas leem de lá. */
@@ -21,8 +24,12 @@ class PladApp : Application() {
         AppGraph.settings = settings
         AppGraph.recordings = RoomRecordingRepository(db)
         AppGraph.glossary = RoomGlossaryRepository(db)
-        AppGraph.llm = ClaudeLlm(http, { settings.get(ConnectionSettings.claudeKey) }, { settings.get(ConnectionSettings.claudeModel) })
-        AppGraph.transcriber = AssemblyAiTranscriber(http, { settings.get(ConnectionSettings.assemblyKey) })
+        AppGraph.claudeLlm = ClaudeLlm(http, { settings.get(ConnectionSettings.claudeKey) }, { settings.get(ConnectionSettings.claudeModel) })
+        AppGraph.deepSeekLlm = DeepSeekLlm(http, { settings.get(ConnectionSettings.deepseekKey) }, { settings.get(ConnectionSettings.deepseekModel) },
+            { settings.get(ConnectionSettings.deepseekThinking) })
+        AppGraph.assemblyTranscriber = AssemblyAiTranscriber(http, { settings.get(ConnectionSettings.assemblyKey) })
+        AppGraph.deepSeekTranscriber = DeepSeekTranscriber(http, { settings.get(ConnectionSettings.deepseekKey) }, MediaCodecAudioChunker(),
+            { settings.get(ConnectionSettings.asrChunkSec) })
         AudioCleanupWorker.schedule(this)
     }
 }
