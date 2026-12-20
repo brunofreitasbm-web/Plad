@@ -7,5 +7,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Task 4: PDF do relatório anexado ao WhatsApp -->
+        <provider android:name="com.plad.app.export.ShareFileProvider" android:authorities="${applicationId}.share"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
     </application>
+    <uses-permission android:name="android.permission.INTERNET" />
 </manifest>
