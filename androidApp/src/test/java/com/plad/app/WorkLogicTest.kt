@@ -18,6 +18,7 @@ import com.plad.shared.model.TranscriptResult
 import com.plad.shared.net.TranscriptionException
 import com.plad.shared.settings.MemorySettingsStore
 import com.plad.shared.settings.PrivacySettings
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -95,6 +96,23 @@ class WorkLogicTest {
         assertTrue(transcribe(id, rec, gl, settings, t))            // 2ª execução (retomada): só consulta
         assertEquals(1, t.starts); assertEquals(2, t.awaits)
         assertEquals(Status.LEARNING, rec.get(id)!!.status); assertEquals(1, rec.segments(id).size)
+    }
+
+    @Test fun deepSeekTranscribesFromFileWithoutRemoteIdAndClearsProgress() = runBlocking {
+        val (id, f) = newRec()
+        val http = io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine {
+            respond(io.ktor.utils.io.ByteReadChannel("""{"text":"ola"}"""), io.ktor.http.HttpStatusCode.OK, io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"))
+        })
+        val chunker = object : com.plad.shared.net.AudioChunker {
+            override fun durationMs(path: String) = 150_000L
+            override fun chunk(path: String, startMs: Long, lengthMs: Long) = ByteArray(4)
+        }
+        val t = com.plad.shared.net.DeepSeekTranscriber(http, { "k" }, chunker, { 100 })
+        assertTrue(transcribe(id, rec, gl, settings, t))
+        val r = rec.get(id)!!
+        assertEquals(Status.LEARNING, r.status); assertNull(r.remoteTranscriptId)
+        assertEquals(listOf("Voz", "Voz"), rec.segments(id).map { it.speaker })
+        assertFalse(File(f.parentFile, "asr-progress-$id.json").exists())
     }
 
     @Test fun resumeWorksEvenIfAudioIsGone() = runBlocking {
