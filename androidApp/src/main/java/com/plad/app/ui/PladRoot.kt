@@ -46,6 +46,7 @@ import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
 import com.plad.shared.settings.RecordingSettings
 import com.plad.shared.settings.AnalysisSettings
+import com.plad.shared.settings.AppearanceSettings
 import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
 
@@ -148,6 +149,8 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         onKeepAudio = { keep -> scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(keepAudio = keep)) } } },
                         startInternal = g.settings.get(WhatsappSettings.version) == "internal", startAttachPdf = g.settings.get(WhatsappSettings.attachPdf),
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                        speakerPrompt = g.settings.get(AppearanceSettings.speakerPrompt),
+                        onSaveSpeakerNames = { names -> scope.launch { SpeakerNames.save(g.recordings, id, names) { ProcessingQueue.enqueueDriveSync(ctx, it) } } },
                     )
                 }
                 composable("settings") { SettingsScreen(g.settings, { nav.popBackStack() }, glossary = g.glossary, extra = { DataActions() }) }
