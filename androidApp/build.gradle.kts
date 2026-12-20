@@ -12,8 +12,11 @@ android {
         applicationId = "com.plad.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // O CI passa o número da execução (sempre cresce), então cada versão publicada é mais nova que a anterior e o Android aceita a atualização.
+        // Fora do CI fica 1 (build local).
+        val code = (System.getenv("PLAD_VERSION_CODE") ?: "1").toInt()
+        versionCode = code
+        versionName = "0.1.$code"
     }
     // Chave fixa de uso pessoal (senha no repositório de propósito): mantém a assinatura igual em todo build, então cada APK instala por cima do anterior.
     signingConfigs {
