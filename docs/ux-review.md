@@ -57,3 +57,41 @@ Método: antes de cada tela, as nove perguntas da skill `ux-laws` (modo projeto)
 7. Complexidade absorvida: padrões bons de fábrica; a tela é gerada da lista de ajustes, sem tela nova por ajuste (Tesler).
 8. Resposta rápida: aplica na hora, sem botão salvar; nota "Vale na próxima gravação" quando for o caso (Feedback).
 9. Final: "Restaurar tudo" pede confirmação (prevenção de erro); depois mostra "Pronto, voltou ao padrão".
+
+---
+
+## Revisão `design-laws` (review e ship) e acessibilidade, por tela
+
+Capturas: `docs/screens/` (Robolectric, modo NATIVE; `inicio`, `gravando`, `relatorio`, `ajustes` e `inicio-escuro-texto-grande` com tema escuro e texto a 200%).
+
+### Início
+- Uma ação principal (botão de 72 dp, única cor forte), grupos claros por cartão, contraste do texto sobre cartão acima de 4,5:1 (tema verde-azulado 0F766E sobre quase branco), sentido nunca só por cor (estado em texto e barra com "Etapa n de 4").
+- Alvos: busca, engrenagem (48 dp), botões Confirmar/Editar/Ignorar (min. 48 dp), cartões clicáveis com rótulo "Abrir relatório". Botão de gravar com descrição "Gravar" / "Gravando. Voltar para a gravação".
+- Corrigido na revisão: a caixa "Aprendido" mostra um termo por vez (Hick) em vez de uma lista; a linha em processamento mostra o texto do estado e não só a barra; busca mostra o trecho achado no lugar do insight.
+- Aberto (P2): não há deslizar para apagar nem menu ⋮ por gravação, porque o contrato `RecordingRepository` não tem `delete`. Peça à Task 2 para expor `delete`.
+- Aberto (P3): ação "Enviar no WhatsApp" no menu da lista não foi feita (spec cita; fica só no relatório).
+
+### Gravando
+- Cronômetro a 64 sp, dois botões de 56 e 64 dp, aviso de silêncio com texto + ícone, em região "polite" para leitor de tela. "Marcar" confirma com vibração e texto "Marcado em mm:ss".
+- Contraste do botão Parar (onSurface sobre surface) máximo nos dois temas.
+- Aberto (P2): a tela não usa `FLAG_KEEP_SCREEN_ON` de propósito (a tela pode apagar), mas não há atalho de volta na notificação; é da Task 1.
+
+### Relatório
+- Análise primeiro, máx. N itens por bloco (ajuste `ui.itemsPerBlock`, padrão 5) e "Ver mais (k)"; cada item com minuto e falante, tocar abre o trecho da transcrição (janela de 30 s antes a 90 s depois).
+- Botão verde fixo: texto escuro 04210F sobre 25D366 dá cerca de 10:1 (branco sobre esse verde daria 2:1, reprovado). Prévia editável, chave "Para participantes / Interna" com aviso na interna, anexar PDF desligado por padrão.
+- Corrigido na revisão: chat captura qualquer falha e mostra mensagem gentil; relatório ainda em processamento mostra o estado em vez de abas vazias; aba sem conteúdo diz o motivo.
+- Aberto (P2): o mapa mental é um WebView (SVG), que leitores de tela não percorrem; tem descrição geral "Mapa mental da conversa", mas falta alternativa em lista (a Ata cobre o conteúdo).
+- Aberto (P3): tocar no item não toca o áudio no momento (o áudio é apagado em 48 h; só o texto é aberto).
+- Aberto (P3): o 5º rótulo de aba ("Texto") fica cortado em tela estreita com fonte grande; a linha de abas rola.
+
+### Ajustes
+- Gerada de `AllSettings.all`: busca, grupos recolhíveis, "Avançado" dobrado, "Restaurar padrão" por item, "Restaurar tudo" com confirmação, nota "Vale na próxima gravação". Segredo mascarado, botão mostrar/esconder com descrição, aviso "Guardada com segurança".
+- Switch com `toggleable` na linha inteira (papel Switch, alvo de 56 dp); slider com `stateDescription` e valor visível com unidade (não só o polegar).
+- Corrigido na revisão: valor do slider só grava ao soltar (não grava a cada pixel); texto do campo grava na hora, sem botão salvar.
+- Aberto (P3): grupos do vocabulário não têm filtro por cliente (spec cita), só busca de texto.
+
+### Portão `ship` (16 perguntas, resumo)
+Sim para: uma ação principal por tela, contraste, significado além da cor, alvos de 48 dp, rótulos em ícones, foco em ordem lógica, estados de carregamento/erro/vazio, sem dark patterns (nenhum opt-in pré-marcado: "anexar PDF" começa desligado; versão interna avisa o risco). Não verificado (precisa aparelho): TalkBack de ponta a ponta, ordem de foco do WebView, animação sutil de "Relatório pronto" (Peak-End; só o texto "Tudo pronto" foi feito; a notificação é da Task 3/4).
+
+### Fonte grande e tema escuro
+`inicio-escuro-texto-grande.png`: texto a 200% e tema escuro renderizam sem corte nos cartões; o ajuste `ui.textScale` multiplica a escala do sistema.
