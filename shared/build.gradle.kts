@@ -10,7 +10,8 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.coroutines.core)
             implementation(libs.serialization.json)
-            implementation(libs.ktor.client.core)
+            implementation(libs.datetime)
+            api(libs.ktor.client.core)
             implementation(libs.ktor.client.content)
             implementation(libs.ktor.serialization.json)
         }

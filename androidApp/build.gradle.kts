@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.glance); implementation(libs.glance.m3)
     implementation(libs.security.crypto); implementation(libs.serialization.json)
     implementation(libs.coroutines.core)
+    implementation(libs.play.auth)
     testImplementation(libs.kotlin.test); testImplementation(libs.robolectric)
     testImplementation(libs.room.testing); testImplementation(libs.coroutines.test)
 }
