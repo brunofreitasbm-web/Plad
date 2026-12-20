@@ -73,6 +73,7 @@ class ScreensTest {
         rule.onNodeWithText("Confirmar").performClick()
         rule.onNodeWithText("Ignorar").performClick()
         assertEquals(listOf(com.plad.shared.model.TermStatus.CONFIRMED, com.plad.shared.model.TermStatus.IGNORED), saved.map { it.status })
+        assertTrue(saved.all { it.question == null })   // senão observePending devolve o cartão para sempre
     }
 
     @Test fun searchShowsTheMatchedSnippetNotTheInsight() {
@@ -138,6 +139,49 @@ class ScreensTest {
         rule.onNodeWithText("Anexar o PDF do relatório").performClick()
         rule.onNodeWithText("Escolher contato e enviar").performClick()
         assertEquals(listOf(Triple("MSG INTERNA editada", true, true)), shared)
+    }
+
+    @Test fun errorOffersGentleRetry() {
+        var retries = 0
+        val rec = UiFixtures.ready.copy(status = com.plad.shared.model.Status.ERROR, error = "HTTP 500")
+        rule.setContent { PladTheme(store) { ReportScreen(rec, null, emptyList(), 5, { "" }, { "" }, { _, _, _ -> }, {}, onRetry = { retries++ }) } }
+        rule.onNodeWithText("HTTP 500", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Tentar de novo").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test fun keepAudioSwitchOnlyWhileAudioExists() {
+        val kept = mutableListOf<Boolean>()
+        val rec = UiFixtures.ready.copy(audioPath = "/a.m4a")
+        rule.setContent { PladTheme(store) { ReportScreen(rec, UiFixtures.report, emptyList(), 5, { "" }, { "" }, { _, _, _ -> }, {}, onKeepAudio = { kept += it }) } }
+        rule.onNodeWithText("Manter este áudio").performClick()
+        assertEquals(listOf(true), kept)
+    }
+
+    @Test fun noKeepAudioSwitchWhenAudioIsGone() {
+        report(rec = UiFixtures.ready.copy(audioPath = "/a.m4a", audioDeletedAt = 1L))
+        rule.onNodeWithText("Manter este áudio").assertDoesNotExist()
+    }
+
+    @Test fun whatsAppSheetStartsFromSettings() {
+        val shared = mutableListOf<Triple<String, Boolean, Boolean>>()
+        rule.setContent { PladTheme(store) { ReportScreen(UiFixtures.ready, UiFixtures.report, emptyList(), 5, { "" }, { if (it) "MSG INTERNA" else "MSG PART" }, { t, i, p -> shared += Triple(t, i, p) }, {}, startInternal = true, startAttachPdf = true) } }
+        rule.onNodeWithText("Enviar no WhatsApp").performClick()
+        rule.onNodeWithText("Escolher contato e enviar").performClick()
+        assertEquals(listOf(Triple("MSG INTERNA", true, true)), shared)
+    }
+
+    @Test fun homeRowsDecodeEachReadyReportOnce() = runBlocking {
+        var reads = 0
+        val repo = object : com.plad.shared.model.RecordingRepository by FakeRecordings() {
+            override suspend fun report(recordingId: Long): Report? { reads++; return UiFixtures.report }
+        }
+        val cache = mutableMapOf<Pair<Long, Long?>, com.plad.app.ui.home.HomeRow>()
+        val recs = FakeRecordings().all.value
+        homeRows(repo, recs, "", cache); homeRows(repo, recs, "", cache)
+        assertEquals(1, reads)
+        homeRows(repo, recs.map { if (it.id == 1L) it.copy(readyAt = 5L) else it }, "", cache)
+        assertEquals(2, reads)
     }
 
     @Test fun reportInProgressShowsStatusInsteadOfTabs() {

@@ -53,3 +53,12 @@ object MarkdownExporter {
         return i.texto + who + due + at
     }
 }
+
+/**
+ * Versão do relatório para quem esteve na conversa: tira riscos, recomendações, insights, chance de fechar e o mapa
+ * (derivado da conversa inteira, não dá para garantir que não traz nada interno). Fica ata, deliberações, tarefas e pendências.
+ */
+fun Report.forParticipants(): Report = copy(
+    analise = analise.copy(insights = emptyList(), riscos = emptyList(), recomendacoes = emptyList(), chanceFechar = null, justificativaChance = null),
+    mapaMarkdown = "", etiquetas = emptyList(),
+)

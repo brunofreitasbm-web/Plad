@@ -25,12 +25,21 @@ import com.plad.shared.model.Status
 /** Uma linha da lista: a gravação, o insight principal, a contagem e, na busca, o trecho encontrado. */
 data class HomeRow(val rec: Recording, val insight: String? = null, val risks: Int = 0, val pendings: Int = 0, val snippet: String? = null)
 
+private val homeCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long?>, HomeRow>()
+
 /** Monta as linhas: insight principal e contagens das prontas; com busca, o trecho encontrado. */
-suspend fun homeRows(repo: RecordingRepository, recs: List<Recording>, query: String): List<HomeRow> {
+suspend fun homeRows(repo: RecordingRepository, recs: List<Recording>, query: String, cache: MutableMap<Pair<Long, Long?>, HomeRow> = homeCache): List<HomeRow> {
     val q = query.trim()
-    if (q.isEmpty()) return recs.map { r ->
-        val a = if (r.status == Status.READY) repo.report(r.id) else null
-        HomeRow(r, a?.analise?.insights?.firstOrNull()?.texto ?: a?.resumo?.takeIf { it.isNotBlank() }, a?.analise?.riscos?.size ?: 0, a?.analise?.pendencias?.size ?: 0)
+    if (q.isEmpty()) {
+        cache.keys.retainAll { (id, _) -> recs.any { it.id == id } }
+        return recs.map { r ->
+            if (r.status != Status.READY) return@map HomeRow(r)
+            // o relatório de uma gravação pronta só muda quando readyAt muda: não decodifica o JSON de novo a cada emissão
+            cache.getOrPut(r.id to r.readyAt) {
+                val a = repo.report(r.id)
+                HomeRow(r, a?.analise?.insights?.firstOrNull()?.texto ?: a?.resumo?.takeIf { it.isNotBlank() }, a?.analise?.riscos?.size ?: 0, a?.analise?.pendencias?.size ?: 0)
+            }.copy(rec = r)
+        }
     }
     val byId = recs.associateBy { it.id }
     return repo.search(q).distinctBy { it.recordingId }.mapNotNull { h -> byId[h.recordingId]?.let { HomeRow(it, snippet = h.snippet) } }
@@ -96,7 +105,7 @@ private fun RecordingCard(row: HomeRow, onOpen: (Long) -> Unit) {
                     )
                     if (counts.isNotEmpty()) Text(counts.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
-                r.status == Status.ERROR -> Text(r.error ?: statusLabel(r.status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                r.status == Status.ERROR -> Text(statusLabel(r.status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 else -> {
                     Text(statusLabel(r.status), style = MaterialTheme.typography.bodyMedium)
                     val step = stepOf(r.status)

@@ -77,12 +77,20 @@ Capturas: `docs/screens/` (Robolectric, modo NATIVE; `inicio`, `gravando`, `rela
 - Aberto (P2): a tela não usa `FLAG_KEEP_SCREEN_ON` de propósito (a tela pode apagar), mas não há atalho de volta na notificação; é da Task 1.
 
 ### Relatório
-- Análise primeiro, máx. N itens por bloco (ajuste `ui.itemsPerBlock`, padrão 5) e "Ver mais (k)"; cada item com minuto e falante, tocar abre o trecho da transcrição (janela de 30 s antes a 90 s depois).
+- Análise primeiro, máx. N itens por bloco (ajuste `ai.itemsPerBlock` de Análise, padrão 5; o duplicado de Aparência foi removido) e "Ver mais (k)"; cada item com minuto e falante, tocar abre o trecho da transcrição (janela de 30 s antes a 90 s depois).
 - Botão verde fixo: texto escuro 04210F sobre 25D366 dá cerca de 10:1 (branco sobre esse verde daria 2:1, reprovado). Prévia editável, chave "Para participantes / Interna" com aviso na interna, anexar PDF desligado por padrão.
 - Corrigido na revisão: chat captura qualquer falha e mostra mensagem gentil; relatório ainda em processamento mostra o estado em vez de abas vazias; aba sem conteúdo diz o motivo.
 - Aberto (P2): o mapa mental é um WebView (SVG), que leitores de tela não percorrem; tem descrição geral "Mapa mental da conversa", mas falta alternativa em lista (a Ata cobre o conteúdo).
 - Aberto (P3): tocar no item não toca o áudio no momento (o áudio é apagado em 48 h; só o texto é aberto).
 - Aberto (P3): o 5º rótulo de aba ("Texto") fica cortado em tela estreita com fonte grande; a linha de abas rola.
+
+- Corrigido (vazamento): o PDF "Para participantes" sai de `Report.forParticipants()` (sem riscos, recomendações, insights, chance de fechar, mapa e transcrição); só o PDF "Interna" leva tudo. Teste com marcadores únicos.
+- Corrigido: gravação com erro mostra frase gentil e botão "Tentar de novo" (48 dp), que limpa o erro, volta para "Gravado" e reenfileira. O erro técnico não aparece mais no cartão do Início.
+- Corrigido: Confirmar e Ignorar no cartão "Aprendi" zeram a pergunta, senão o cartão voltava sempre.
+- Início: o resumo e as contagens de cada relatório pronto ficam em memória (por id e `readyAt`); o JSON não é decodificado a cada emissão.
+- A folha do WhatsApp começa pela versão e pelo "Anexar o PDF" dos ajustes (`wa.version`, `wa.attachPdf`).
+- Relatório: "Manter este áudio" (switch, 56 dp) grava `keepAudio`; só aparece enquanto o áudio existe.
+- Bloqueio por biometria (ajuste desligado por padrão): pede ao abrir o app, aceita digital, rosto ou o bloqueio de tela; sem nenhum cadastrado, não trava. Pede de novo só quando o processo recomeça.
 
 ### Ajustes
 - Gerada de `AllSettings.all`: busca, grupos recolhíveis, "Avançado" dobrado, "Restaurar padrão" por item, "Restaurar tudo" com confirmação, nota "Vale na próxima gravação". Segredo mascarado, botão mostrar/esconder com descrição, aviso "Guardada com segurança".

@@ -27,9 +27,9 @@ fun LearnedBox(pending: List<GlossaryEntry>, onSave: (GlossaryEntry) -> Unit, mo
             Text(meaning.ifBlank { "Ainda não sei o que significa." }, style = MaterialTheme.typography.bodyMedium)
             e.question?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ onSave(e.copy(status = TermStatus.CONFIRMED)) }, Modifier.heightIn(min = 48.dp)) { Text("Confirmar") }
+                Button({ onSave(e.copy(status = TermStatus.CONFIRMED, question = null)) }, Modifier.heightIn(min = 48.dp)) { Text("Confirmar") }
                 OutlinedButton({ editing = true }, Modifier.heightIn(min = 48.dp)) { Text("Editar") }
-                TextButton({ onSave(e.copy(status = TermStatus.IGNORED)) }, Modifier.heightIn(min = 48.dp)) { Text("Ignorar") }
+                TextButton({ onSave(e.copy(status = TermStatus.IGNORED, question = null)) }, Modifier.heightIn(min = 48.dp)) { Text("Ignorar") }
             }
         }
     }

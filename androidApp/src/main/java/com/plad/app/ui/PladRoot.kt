@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.plad.app.AppGraph
 import com.plad.app.recording.RecorderController
+import com.plad.app.work.ProcessingQueue
 import com.plad.app.ui.home.HomeScreen
 import com.plad.app.ui.home.homeRows
 import com.plad.app.ui.home.HomeRow
@@ -31,7 +32,7 @@ import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
-import com.plad.shared.settings.AppearanceSettings
+import com.plad.shared.settings.AnalysisSettings
 import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
 
@@ -39,7 +40,7 @@ import kotlinx.coroutines.launch
  * Liga as quatro telas ao [AppGraph]. [onShareWhatsApp] é conectado na integração (shareToWhatsApp, Task 4).
  */
 @Composable
-fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, attachPdf: Boolean) -> Unit) {
+fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolean, attachPdf: Boolean) -> Unit) {
     val g = AppGraph
     val ctx = LocalContext.current
     PladTheme(g.settings) {
@@ -74,12 +75,13 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, attachPdf: Boole
                 composable("report/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments!!.getLong("id")
                     val rec by produceState<Recording?>(null, id) { g.recordings.observeAll().collect { l -> value = l.firstOrNull { it.id == id } } }
+                    val scope = rememberCoroutineScope()
                     val r = rec ?: return@composable
                     val report by produceState<Report?>(null, r.status) { value = g.recordings.report(id) }
                     val segments by produceState(emptyList<Segment>(), id) { value = g.recordings.segments(id) }
                     val chat = remember { ChatService(g.llm, g.recordings, g.glossary) }
                     ReportScreen(
-                        r, report, segments, g.settings.get(AppearanceSettings.itemsPerBlock),
+                        r, report, segments, g.settings.get(AnalysisSettings.itemsPerBlock),
                         ask = { chat.ask(it, id) },
                         buildMessage = { internal ->
                             report?.let {
@@ -89,7 +91,10 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, attachPdf: Boole
                                 }.getOrNull()
                             } ?: ""
                         },
-                        onShareWhatsApp = { text, _, pdf -> onShareWhatsApp(id, text, pdf) }, onBack = { nav.popBackStack() },
+                        onShareWhatsApp = { text, internal, pdf -> onShareWhatsApp(id, text, internal, pdf) }, onBack = { nav.popBackStack() },
+                        onRetry = { scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(status = Status.RECORDED, error = null)) }; ProcessingQueue.enqueue(ctx, id) } },
+                        onKeepAudio = { keep -> scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(keepAudio = keep)) } } },
+                        startInternal = g.settings.get(WhatsappSettings.version) == "internal", startAttachPdf = g.settings.get(WhatsappSettings.attachPdf),
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
                     )
                 }
