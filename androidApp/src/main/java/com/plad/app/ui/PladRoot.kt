@@ -44,6 +44,7 @@ import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
+import com.plad.shared.settings.RecordingSettings
 import com.plad.shared.settings.AnalysisSettings
 import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
@@ -121,7 +122,7 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                     val st by RecorderController.state.collectAsState()
                     var was by remember { mutableStateOf(false) }
                     LaunchedEffect(st.recording) { if (st.recording) was = true else if (was) nav.popBackStack() }
-                    RecordingScreen(st, { RecorderController.mark(ctx) }, { RecorderController.stop(ctx) })
+                    RecordingScreen(st, { RecorderController.mark(ctx) }, { RecorderController.stop(ctx) }, waveform = g.settings.get(RecordingSettings.waveform))
                 }
                 composable("report/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments!!.getLong("id")

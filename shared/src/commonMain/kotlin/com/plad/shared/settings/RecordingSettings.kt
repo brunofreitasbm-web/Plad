@@ -11,6 +11,8 @@ object RecordingSettings {
     val discreet = switch("rec.discreetNotification", true, G, "Notificação discreta", "Sem som, com ícone neutro e escondida na tela bloqueada.")
     val vibrate = switch("rec.vibrate", true, G, "Vibrar ao começar, marcar e parar", "Uma vibração curta confirma sem você olhar a tela.")
     val shortcuts = switch("rec.shortcuts", true, G, "Widget e atalho do ícone", "Permite começar a gravar pelo widget \"Gravar\" e por \"Gravar agora\" ao segurar o ícone.")
+    val waveform = switch("rec.waveform", true, G, "Ondas na tela de gravação", "Mostra o volume da voz enquanto grava. Só lê o microfone com a tela de gravação aberta.")
+    val waveSensitivity = slider("rec.waveSensitivity", 3, 1, 5, G, "Sensibilidade das ondas", help = "Mais alto mostra também sons fracos; mais baixo mostra só o que está alto.", advanced = true)
 
-    val all: List<Setting<*>> = listOf(kbps, blockMinutes, maxHours, warnPercent, minFreeMb, resume, discreet, vibrate, shortcuts)
+    val all: List<Setting<*>> = listOf(kbps, blockMinutes, maxHours, warnPercent, minFreeMb, resume, discreet, vibrate, shortcuts, waveform, waveSensitivity)
 }

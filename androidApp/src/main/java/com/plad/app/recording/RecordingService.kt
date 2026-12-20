@@ -25,6 +25,7 @@ import com.plad.app.AppGraph
 import com.plad.app.MainActivity
 import com.plad.app.calls.CallNotifications
 import com.plad.app.work.ProcessingQueue
+import com.plad.shared.audio.AudioLevel
 import com.plad.shared.model.Highlight
 import com.plad.shared.model.Recording
 import com.plad.shared.model.Status
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +52,7 @@ class RecordingService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var ticker: Job? = null
     private var resumeJob: Job? = null
+    private var levelJob: Job? = null
     private var id = 0L
     private var source = "mic"
     private var dir = File("")
@@ -120,6 +123,24 @@ class RecordingService : Service() {
             getSystemService(AudioManager::class.java).registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
             if (!startBlock()) lostMic()
             ticker = launch { while (isActive) { tick(); delay(1000) } }
+            levelJob = launch { watchLevel() }
+        }
+    }
+
+    /** Lê getMaxAmplitude a cada ~100 ms SÓ enquanto a tela de gravação pede (watchingLevel); parado, não acorda nem lê nada. */
+    private suspend fun watchLevel() {
+        RecorderController.watchingLevel.collectLatest { watching ->
+            if (!watching) { RecorderController.mutableLevel.value = 0f; return@collectLatest }
+            var shown = 0f
+            while (true) {
+                val r = recorder
+                val raw = if (r != null && !paused && !silenced && settings.get(RecordingSettings.waveform))
+                    runCatching { AudioLevel.levelOf(r.maxAmplitude, settings.get(RecordingSettings.waveSensitivity)) }.getOrDefault(0f)
+                else 0f
+                shown = if (raw == 0f && (paused || silenced || r == null)) 0f else AudioLevel.smooth(shown, raw)
+                RecorderController.mutableLevel.value = shown
+                delay(LEVEL_MS)
+            }
         }
     }
 
@@ -208,7 +229,7 @@ class RecordingService : Service() {
     private fun finish() {
         if (!running) { stopSelf(); return }
         running = false
-        ticker?.cancel(); resumeJob?.cancel(); stopBlock()
+        ticker?.cancel(); resumeJob?.cancel(); levelJob?.cancel(); RecorderController.mutableLevel.value = 0f; stopBlock()
         runCatching { getSystemService(AudioManager::class.java).unregisterAudioRecordingCallback(callback) }
         wake?.takeIf { it.isHeld }?.release()
         RecorderController.mutableState.value = RecorderState(recordingId = id)
@@ -282,6 +303,7 @@ class RecordingService : Service() {
         const val ACTION_MARK = "com.plad.app.MARK"
         const val ACTION_PAUSE = "com.plad.app.PAUSE"
         private const val CHANNEL = "rec"
+        private const val LEVEL_MS = 100L
         private const val NOTIF = 1
         private const val NOTIF_WARN = 2
     }
