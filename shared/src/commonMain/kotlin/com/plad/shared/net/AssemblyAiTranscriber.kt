@@ -26,7 +26,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-class TranscriptionException(message: String) : Exception(message)
+/** [retryable] false = tentar de novo não adianta (chave errada, pedido recusado). */
+class TranscriptionException(message: String, val retryable: Boolean = true) : Exception(message)
 
 /** A chave é lida a cada chamada e nunca vai para log nem para mensagem de erro. */
 class AssemblyAiTranscriber(
@@ -77,7 +78,7 @@ class AssemblyAiTranscriber(
         if (!r.status.isSuccess() && r.status.value != 404) fail(r, "apagar a cópia no AssemblyAI")
     }
 
-    private fun key() = apiKey().trim().ifEmpty { throw TranscriptionException("Falta a chave do AssemblyAI. Cole a chave em Ajustes > Conexões.") }
+    private fun key() = apiKey().trim().ifEmpty { throw TranscriptionException("Falta a chave do AssemblyAI. Cole a chave em Ajustes > Conexões.", retryable = false) }
 
     private fun segments(t: JsonObject): List<Segment> =
         (t["utterances"] as? JsonArray).orEmpty().map { u ->
@@ -100,6 +101,6 @@ class AssemblyAiTranscriber(
             429 -> " Muitos pedidos seguidos; tente de novo em alguns minutos."
             else -> ""
         }
-        throw TranscriptionException("Falha ao $what (HTTP ${r.status.value}${detail?.let { ": $it" } ?: ""}).$hint")
+        throw TranscriptionException("Falha ao $what (HTTP ${r.status.value}${detail?.let { ": $it" } ?: ""}).$hint", retryable = r.status.value >= 500 || r.status.value in listOf(408, 429))
     }
 }
