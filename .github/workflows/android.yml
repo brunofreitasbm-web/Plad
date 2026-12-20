@@ -1,5 +1,7 @@
 name: android
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,3 +13,13 @@ jobs:
       - run: ./gradlew --max-workers=2 :shared:jvmTest :androidApp:testDebugUnitTest :androidApp:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: plad-debug-apk, path: androidApp/build/outputs/apk/debug/*.apk }
+      - name: Publica o APK na Release "latest" (só na main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp androidApp/build/outputs/apk/debug/*.apk plad.apk
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest plad.apk --target "$GITHUB_SHA" --prerelease \
+            --title "Plad (APK de teste)" \
+            --notes "APK debug assinado com a chave fixa do projeto. Atualiza por cima da versão anterior. Commit: $GITHUB_SHA"
