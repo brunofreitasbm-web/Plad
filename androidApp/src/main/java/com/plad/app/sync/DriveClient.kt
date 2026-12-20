@@ -8,6 +8,7 @@ import androidx.security.crypto.MasterKey
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -52,6 +53,13 @@ object DriveClient {
     /** Chamar com o `Intent` que voltou da tela de permissão. */
     fun saveResult(ctx: Context, data: Intent?) {
         Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(data).accessToken?.let { store(ctx, it) }
+    }
+
+    /** Texto em português para o erro do login; o código 10 é o app sem OAuth configurado no Google Cloud. */
+    fun explain(e: Throwable): String = when ((e as? ApiException)?.statusCode) {
+        10, 12500 -> "O Google não reconheceu o app. Falta configurar o login no Google Cloud (veja docs/google-drive-setup.md)."
+        7 -> "Sem internet. Tente de novo."
+        else -> "Não deu para abrir o login do Google (${e.javaClass.simpleName}: ${(e as? ApiException)?.statusCode ?: e.message?.take(60)})."
     }
 
     fun disconnect(ctx: Context) = prefs(ctx).edit().clear().apply()
