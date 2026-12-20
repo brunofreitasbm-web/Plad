@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.StatFs
 import android.widget.Toast
 import com.plad.app.AppGraph
+import com.plad.app.calls.CallNotifications
 import com.plad.shared.settings.RecordingSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +26,11 @@ object RecorderController {
             Toast.makeText(ctx, "Pouco espaço livre no celular (mínimo $minMb MB). Libere espaço e tente de novo.", Toast.LENGTH_LONG).show()
             return
         }
-        ctx.startForegroundService(Intent(ctx, RecordingService::class.java).putExtra(RecordingService.EXTRA_SOURCE, source))
+        try {
+            ctx.startForegroundService(Intent(ctx, RecordingService::class.java).putExtra(RecordingService.EXTRA_SOURCE, source))
+        } catch (e: Exception) {   // Android 12+ recusa em segundo plano (ForegroundServiceStartNotAllowedException); não pode derrubar quem chamou
+            if (source != "mic") CallNotifications.ask(ctx, source)
+        }
     }
 
     fun stop(ctx: Context) = send(ctx, RecordingService.ACTION_STOP)
