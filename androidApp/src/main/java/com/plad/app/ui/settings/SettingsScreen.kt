@@ -39,6 +39,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     settings: List<Setting<*>> = AllSettings.all,
     glossary: GlossaryRepository? = null,
+    extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
@@ -103,6 +104,7 @@ fun SettingsScreen(
             }
             if (settings.isNotEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    extra()
                     OutlinedButton({ confirmReset = true }, Modifier.heightIn(min = 48.dp)) { Text("Restaurar tudo") }
                     if (resetDone) Text("Pronto, tudo voltou ao padrão.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }

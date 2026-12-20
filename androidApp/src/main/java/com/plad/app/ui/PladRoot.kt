@@ -25,19 +25,21 @@ import com.plad.app.ui.home.homeRows
 import com.plad.app.ui.home.HomeRow
 import com.plad.app.ui.recording.RecordingScreen
 import com.plad.app.ui.report.ReportScreen
+import com.plad.app.ui.settings.DataActions
 import com.plad.app.ui.settings.SettingsScreen
 import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
 import com.plad.shared.settings.AppearanceSettings
+import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
 
 /**
  * Liga as quatro telas ao [AppGraph]. [onShareWhatsApp] é conectado na integração (shareToWhatsApp, Task 4).
  */
 @Composable
-fun PladRoot(onShareWhatsApp: (text: String, internal: Boolean, attachPdf: Boolean) -> Unit) {
+fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, attachPdf: Boolean) -> Unit) {
     val g = AppGraph
     val ctx = LocalContext.current
     PladTheme(g.settings) {
@@ -75,19 +77,23 @@ fun PladRoot(onShareWhatsApp: (text: String, internal: Boolean, attachPdf: Boole
                     val r = rec ?: return@composable
                     val report by produceState<Report?>(null, r.status) { value = g.recordings.report(id) }
                     val segments by produceState(emptyList<Segment>(), id) { value = g.recordings.segments(id) }
-                    val chat = remember { ChatService(g.llm, g.recordings) }
+                    val chat = remember { ChatService(g.llm, g.recordings, g.glossary) }
                     ReportScreen(
                         r, report, segments, g.settings.get(AppearanceSettings.itemsPerBlock),
                         ask = { chat.ask(it, id) },
-                        // shortcut: cabeçalho, rodapé e emojis ainda não têm ajuste (WhatsappSettings, Task 4); usa valores neutros até lá.
                         buildMessage = { internal ->
-                            report?.let { runCatching { WhatsAppMessageBuilder.build(r, it, internal, "", "", true) }.getOrNull() } ?: ""
+                            report?.let {
+                                runCatching {
+                                    WhatsAppMessageBuilder.build(r, it, internal, g.settings.get(WhatsappSettings.header), g.settings.get(WhatsappSettings.footer),
+                                        g.settings.get(WhatsappSettings.emojis), g.settings.get(WhatsappSettings.internalRisks))
+                                }.getOrNull()
+                            } ?: ""
                         },
-                        onShareWhatsApp = onShareWhatsApp, onBack = { nav.popBackStack() },
+                        onShareWhatsApp = { text, _, pdf -> onShareWhatsApp(id, text, pdf) }, onBack = { nav.popBackStack() },
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
                     )
                 }
-                composable("settings") { SettingsScreen(g.settings, { nav.popBackStack() }, glossary = g.glossary) }
+                composable("settings") { SettingsScreen(g.settings, { nav.popBackStack() }, glossary = g.glossary, extra = { DataActions() }) }
             }
         }
     }
