@@ -278,7 +278,7 @@ class RecordingService : Service() {
     private fun base(): Notification.Builder {
         val discreet = settings.get(RecordingSettings.discreet)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(if (discreet) android.R.drawable.ic_dialog_info else android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.plad.app.R.drawable.ic_stat_plad)
             .setVisibility(if (discreet) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true).setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))

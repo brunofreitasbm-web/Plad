@@ -103,3 +103,6 @@ Sim para: uma ação principal por tela, contraste, significado além da cor, al
 
 ### Fonte grande e tema escuro
 `inicio-escuro-texto-grande.png`: texto a 200% e tema escuro renderizam sem corte nos cartões; o ajuste `ui.textScale` multiplica a escala do sistema.
+
+### Ícone do app e widget
+Conceito: letra "P" feita de ondas de som (haste vertical e bojo formados por barras de alturas diferentes), branca sobre verde-azulado (#0F766E), adaptativo com versão monocromática (ícone temático). O widget mostra só o ícone (descrição "Gravar", alvo de 48 dp ou mais); o ícone das notificações usa o mesmo desenho em um só tom.
