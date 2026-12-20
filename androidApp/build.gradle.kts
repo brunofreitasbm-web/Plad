@@ -15,6 +15,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // Chave fixa de uso pessoal (senha no repositório de propósito): mantém a assinatura igual em todo build, então cada APK instala por cima do anterior.
+    signingConfigs {
+        create("plad") { storeFile = rootProject.file("keystore/plad.jks"); storePassword = "plad-app"; keyAlias = "plad"; keyPassword = "plad-app" }
+    }
+    buildTypes {
+        debug { signingConfig = signingConfigs.getByName("plad") }
+        release { signingConfig = signingConfigs.getByName("plad") }
+    }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

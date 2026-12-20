@@ -4,6 +4,10 @@ O Plad envia o relatório (só texto) para a sua conta do Google Drive. Ele usa 
 
 ## 1. Pegar o SHA-1 da chave do app
 
+> O app é assinado com a chave fixa do repositório (`keystore/plad.jks`), tanto no seu computador quanto no GitHub Actions. O SHA-1 dela é
+> `98:00:29:00:B6:58:08:54:DF:95:7E:E8:58:F7:72:32:DF:C7:30:A8`. Pode usar esse valor direto no passo 4 e pular o resto deste passo.
+> Para conferir: `keytool -list -v -keystore keystore/plad.jks -storepass plad-app`.
+
 Na pasta do projeto:
 
 ```
