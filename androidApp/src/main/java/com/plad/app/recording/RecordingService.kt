@@ -60,6 +60,7 @@ class RecordingService : Service() {
     private var silenced = false
     private var warned = false
     private var running = false
+    private var starting = false   // true entre o toque e o fim do insert suspenso: um segundo toque não cria outra gravação
     private val prefs by lazy { getSharedPreferences("rec_active", MODE_PRIVATE) }
     private val callback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
@@ -76,13 +77,13 @@ class RecordingService : Service() {
             ACTION_STOP -> finish()
             ACTION_MARK -> mark("")
             ACTION_PAUSE -> togglePause()
-            else -> begin(intent?.getStringExtra(EXTRA_SOURCE))   // intent nulo = o sistema reiniciou o serviço (START_STICKY)
+            else -> begin(intent?.getStringExtra(EXTRA_SOURCE), restartedBySystem = intent == null)   // intent nulo = o sistema reiniciou o serviço (START_STICKY)
         }
         return START_STICKY
     }
 
-    private fun begin(newSource: String?) {
-        if (running) return
+    private fun begin(newSource: String?, restartedBySystem: Boolean) {
+        if (running || starting) return
         createChannel()
         try {
             startForeground(NOTIF, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -90,9 +91,15 @@ class RecordingService : Service() {
             if (newSource != null && newSource != "mic") CallNotifications.ask(this, newSource)
             stopSelf(); return
         }
+        starting = true
         val savedId = prefs.getLong("id", 0)
+        val resume = RecordingLimits.shouldResume(restartedBySystem, savedId, prefs.getLong("last", 0), System.currentTimeMillis())
+        if (savedId != 0L && !resume) {   // sobrou de uma gravação antiga: vira uma gravação própria, não se junta à nova
+            prefs.edit().clear().apply()
+            scope.launch { saveRecording(savedId, File(filesDir, "rec/$savedId")) }
+        }
         scope.launch {
-            if (savedId != 0L) {   // continua a gravação que o sistema interrompeu
+            if (resume) {   // continua a gravação que o sistema interrompeu
                 id = savedId; source = prefs.getString("source", "mic")!!
                 dir = File(filesDir, "rec/$id")
                 val blocks = dir.listFiles()?.sorted().orEmpty()
@@ -103,11 +110,11 @@ class RecordingService : Service() {
                 source = newSource ?: "mic"
                 id = AppGraph.recordings.insert(Recording(startedAt = System.currentTimeMillis(), source = source))
                 dir = File(filesDir, "rec/$id").also { it.mkdirs() }
-                prefs.edit().putLong("id", id).putString("source", source).apply()
+                prefs.edit().putLong("id", id).putString("source", source).putLong("last", System.currentTimeMillis()).apply()
                 buzz()
             }
             RecorderController.activeSource = source
-            running = true
+            running = true; starting = false
             wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "plad:rec")
                 .apply { acquire(limitMs() + 10 * 60_000) }
             getSystemService(AudioManager::class.java).registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
@@ -184,6 +191,7 @@ class RecordingService : Service() {
 
     private fun tick() {
         val ms = elapsed()
+        prefs.edit().putLong("last", System.currentTimeMillis()).apply()
         RecorderController.mutableState.value = RecorderState(true, paused, ms, id, silenced)
         getSystemService(NotificationManager::class.java).notify(NOTIF, notification())
         when (RecordingLimits.level(ms, limitMs(), settings.get(RecordingSettings.warnPercent))) {
@@ -208,20 +216,26 @@ class RecordingService : Service() {
         val rid = id; val blocksDir = dir
         getSystemService(NotificationManager::class.java).notify(NOTIF, base().setContentTitle("Salvando a gravação…").build())
         scope.launch {
-            val out = File(filesDir, "audio/rec_$rid.m4a")
-            val ms = withContext(Dispatchers.IO) { SegmentMerger.merge(blocksDir.listFiles()?.sorted().orEmpty(), out) }
-            val rec = AppGraph.recordings.get(rid)
-            if (rec != null) {
-                if (ms > 0) {
-                    AppGraph.recordings.update(rec.copy(durationMs = ms, audioPath = out.path, status = Status.RECORDED))
-                    ProcessingQueue.enqueue(this@RecordingService, rid)
-                } else AppGraph.recordings.update(rec.copy(status = Status.ERROR, error = "Nenhum áudio foi gravado."))
-            }
-            withContext(Dispatchers.IO) { blocksDir.deleteRecursively() }
+            saveRecording(rid, blocksDir)
             prefs.edit().clear().apply()
             RecorderController.mutableState.value = RecorderState()
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
+    }
+
+    /** Junta os blocos em [rid] e atualiza a Recording. Os blocos só são apagados se nada se perdeu (ver [MergeResult.canDeleteBlocks]). */
+    private suspend fun saveRecording(rid: Long, blocksDir: File) {
+        val out = File(filesDir, "audio/rec_$rid.m4a")
+        val res = withContext(Dispatchers.IO) { SegmentMerger.merge(blocksDir.listFiles()?.sorted().orEmpty(), out) }
+        val rec = AppGraph.recordings.get(rid)
+        if (rec != null) {
+            if (res.durationMs > 0) {
+                AppGraph.recordings.update(rec.copy(durationMs = res.durationMs, audioPath = out.path, status = Status.RECORDED))
+                ProcessingQueue.enqueue(this, rid)
+            } else AppGraph.recordings.update(rec.copy(status = Status.ERROR,
+                error = if (res.skipped > 0) "Parte do áudio não pôde ser juntada; os pedaços foram guardados." else "Nenhum áudio foi gravado."))
+        }
+        if (res.canDeleteBlocks(rec != null, out.exists())) withContext(Dispatchers.IO) { blocksDir.deleteRecursively() }
     }
 
     override fun onDestroy() {

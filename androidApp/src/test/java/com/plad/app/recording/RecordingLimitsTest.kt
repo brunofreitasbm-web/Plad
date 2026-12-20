@@ -29,4 +29,13 @@ class RecordingLimitsTest {
     @Test fun defaultsMatchSpec() {
         assertEquals(listOf(32, 10, 4, 80, 300), listOf(RecordingSettings.kbps, RecordingSettings.blockMinutes, RecordingSettings.maxHours, RecordingSettings.warnPercent, RecordingSettings.minFreeMb).map { it.default })
     }
+
+    @Test fun resumesOnlyWhenSystemRestartedRecently() {
+        val now = 1_000_000L
+        val recent = now - 60_000
+        assertTrue(RecordingLimits.shouldResume(true, 7, recent, now))
+        assertFalse(RecordingLimits.shouldResume(false, 7, recent, now))   // toque do usuário
+        assertFalse(RecordingLimits.shouldResume(true, 7, now - RecordingLimits.RESUME_WINDOW_MS - 1, now))   // prefs velhas
+        assertFalse(RecordingLimits.shouldResume(true, 0, recent, now))   // nada a retomar
+    }
 }
