@@ -8,7 +8,7 @@ object KnowledgeSettings {
     val maxSteps = slider("kn.maxSteps", 6, 1, 12, G, "Passos máximos do agente", "passos", help = "Limite de consultas que a IA faz ao glossário por gravação.", advanced = true)
     val minConfidence = choice("kn.minConfidence", "media", listOf("baixa" to "Baixa", "media" to "Média", "alta" to "Alta"), G, "Confiança para sugerir", "Só sugere termos em que a IA tem pelo menos esta confiança.")
     val onlyConfirmed = switch("kn.onlyConfirmed", true, G, "Corrigir a transcrição só com termos confirmados", "Desligado, termos ainda sugeridos também corrigem o texto.")
-    val termsSent = slider("kn.termsSent", 200, 10, 1000, G, "Termos enviados à transcrição", "termos", help = "Quantos termos confirmados ajudam o AssemblyAI a acertar as siglas.", advanced = true)
+    val termsSent = slider("kn.termsSent", 200, 10, 1000, G, "Termos enviados ao Claude na análise", "termos", help = "Quantos termos confirmados entram no contexto da análise do Claude. (Os enviados ao serviço de transcrição são limitados em Conexões.)", advanced = true)
     val askOnlyDoubt = switch("kn.askOnlyDoubt", true, G, "Perguntar só quando houver dúvida", "Não pergunta sobre termos que já têm significado.")
 
     /** Nível de confiança mínima em número. */

@@ -10,6 +10,10 @@ object ConnectionSettings {
         help = "Siglas e jargões confirmados ajudam o serviço a escrever certo. 0 desliga.", advanced = true)
 
 
+    // Correções
+    val speakerLabels = switch("conn.speakerLabels", true, "Conexões", "Separar quem falou", "Identifica cada pessoa na transcrição. Desligado, o texto sai sem nomes de falantes.")
+    val language = choice("conn.language", "pt", listOf("pt" to "Português", "en" to "Inglês", "es" to "Espanhol"), "Conexões", "Idioma do áudio")
+
     // Task 3
     val claudeKey = text("conn.claudeKey", "", "Conexões", "Chave do Claude", "Cole aqui a chave da API da Anthropic.", secret = true)
     val claudeModel = choice(
@@ -33,7 +37,7 @@ object ConnectionSettings {
         listOf(driveOn, driveRoot, driveOrganize, driveFormat, driveAnalysis, driveMinutes, driveSummary, driveMap, driveTranscript)
 
     val all: List<Setting<*>> = listOf(
-        assemblyKey, maxSpeakers, vocabLimit, // Task 2
+        assemblyKey, maxSpeakers, vocabLimit, speakerLabels, language, // Task 2 + Correções
         claudeKey, claudeModel, // Task 3
     ) + drive // Task 4
 }
