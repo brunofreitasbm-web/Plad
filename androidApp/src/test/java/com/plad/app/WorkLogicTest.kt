@@ -50,6 +50,19 @@ class WorkLogicTest {
         override suspend fun deleteRemote(remoteId: String) { deleted = remoteId }
     }
 
+    /** Conta envios; await devolve null nas primeiras [pending] consultas. */
+    private class Resumable(var pending: Int = 0) : com.plad.shared.net.ResumableTranscriber {
+        var starts = 0; var awaits = 0; var lang: String? = null; var labels: Boolean? = null
+        override suspend fun transcribe(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?) = error("não usado")
+        override suspend fun start(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?, language: String, speakerLabels: Boolean): String {
+            starts++; lang = language; labels = speakerLabels; return "r7"
+        }
+        override suspend fun await(remoteId: String, budgetMs: Long): TranscriptResult? {
+            awaits++; return if (pending-- > 0) null else TranscriptResult(remoteId, listOf(Segment(0, "Falante A", 0, 10, "oi")))
+        }
+        override suspend fun deleteRemote(remoteId: String) {}
+    }
+
     @Before fun open() {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), PladDatabase::class.java).allowMainThreadQueries().build()
         rec = RoomRecordingRepository(db); gl = RoomGlossaryRepository(db)
@@ -72,6 +85,27 @@ class WorkLogicTest {
         assertEquals(1, rec.segments(id).size); assertEquals(id, rec.segments(id)[0].recordingId)
         assertEquals("r1", t.deleted); assertEquals(listOf("CPL", "cê pê éle"), t.vocab)
         assertTrue(f.exists())
+    }
+
+    @Test fun resumeAfterInterruptionOnlyPollsAndNeverUploadsAgain() = runBlocking {
+        val (id, _) = newRec()
+        val t = Resumable(pending = 1)
+        assertFalse(transcribe(id, rec, gl, settings, t))           // 1ª execução: criou e ainda processa
+        assertEquals("r7", rec.get(id)!!.remoteTranscriptId); assertEquals(Status.TRANSCRIBING, rec.get(id)!!.status)
+        assertTrue(transcribe(id, rec, gl, settings, t))            // 2ª execução (retomada): só consulta
+        assertEquals(1, t.starts); assertEquals(2, t.awaits)
+        assertEquals(Status.LEARNING, rec.get(id)!!.status); assertEquals(1, rec.segments(id).size)
+    }
+
+    @Test fun resumeWorksEvenIfAudioIsGone() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1, status = Status.TRANSCRIBING, remoteTranscriptId = "r7", audioPath = File(dir, "sumiu.m4a").path))
+        val t = Resumable(); assertTrue(transcribe(id, rec, gl, settings, t)); assertEquals(0, t.starts)
+    }
+
+    @Test fun languageAndSpeakerLabelsComeFromSettings() = runBlocking {
+        val (id, _) = newRec()
+        settings.set(com.plad.shared.settings.ConnectionSettings.language, "es"); settings.set(com.plad.shared.settings.ConnectionSettings.speakerLabels, false)
+        val t = Resumable(); transcribe(id, rec, gl, settings, t); assertEquals("es", t.lang); assertEquals(false, t.labels)
     }
 
     @Test fun keepsRemoteWhenSettingOff() = runBlocking {
