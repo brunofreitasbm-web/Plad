@@ -30,4 +30,7 @@ object ProcessingQueue {
             .then(step(KnowledgeWorker::class.java)).then(step(AnalyzeWorker::class.java)).then(step(DriveSyncWorker::class.java))
             .enqueue()
     }
+
+    /** Cancela a cadeia da gravação (ao apagá-la), para nenhuma etapa rodar sobre uma gravação que não existe mais. */
+    fun cancel(ctx: Context, recordingId: Long) { WorkManager.getInstance(ctx).cancelUniqueWork("plad-process-$recordingId") }
 }
