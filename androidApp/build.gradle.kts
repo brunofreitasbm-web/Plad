@@ -36,4 +36,8 @@ dependencies {
     implementation(libs.coroutines.core)
     testImplementation(libs.kotlin.test); testImplementation(libs.robolectric)
     testImplementation(libs.room.testing); testImplementation(libs.coroutines.test)
+    // Task 5 (UI): testes de tela com Robolectric
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
