@@ -30,4 +30,24 @@ class ChatServiceTest {
         ChatService(llm, FakeRecordings()).ask("x", null)
         assertEquals(0, llm.calls.size)
     }
+
+    @Test fun naturalQuestionMatchesByKeywordsAndRanksByRelevance() = runTest {
+        val repo = FakeRecordings().apply {
+            recs[1] = Recording(1, "A", 0); recs[2] = Recording(2, "B", 0)
+            corpus = listOf(SearchHit(1, 1000, "o prazo é sexta"), SearchHit(2, 2000, "ficou combinado que o prazo é sexta"))
+        }
+        assertTrue(repo.search("O que ficou combinado sobre o prazo?").isEmpty())   // AND da frase inteira não casa
+        val llm = FakeLlm(mutableListOf("ok"))
+        ChatService(llm, repo).ask("O que ficou combinado sobre o prazo?", null)
+        val u = llm.calls.single().second
+        assertTrue("combinado que o prazo" in u && "o prazo é sexta" in u)
+        assertTrue(u.indexOf("#2") < u.indexOf("#1"))    // casa duas palavras: vem antes
+    }
+
+    @Test fun questionWithOnlyStopwordsStillSearches() = runTest {
+        val repo = FakeRecordings().apply { recs[1] = Recording(1, "A", 0); corpus = listOf(SearchHit(1, 0, "o que")) }
+        val llm = FakeLlm(mutableListOf("ok"))
+        ChatService(llm, repo).ask("o que?", null)
+        assertEquals(1, llm.calls.size)
+    }
 }

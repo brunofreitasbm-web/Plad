@@ -39,11 +39,12 @@ class ReportBuilder(private val llm: Llm, private val settings: SettingsStore) {
         return json.decodeFromString(Report.serializer(), raw.substring(a, b + 1))
     }
 
+    private fun effectiveFocus(rec: Recording): Focus = if (rec.focus != Focus.AUTO) rec.focus else when (settings.get(S.focus)) {
+        "vendas" -> Focus.SALES; "equipe" -> Focus.TEAM; "generico" -> Focus.GENERIC; else -> Focus.AUTO
+    }
+
     private fun userPrompt(rec: Recording, glossary: List<GlossaryEntry>): String {
-        val focus = if (rec.focus != Focus.AUTO) rec.focus else when (settings.get(S.focus)) {
-            "vendas" -> Focus.SALES; "equipe" -> Focus.TEAM; "generico" -> Focus.GENERIC; else -> Focus.AUTO
-        }
-        val roteiro = when (focus) {
+        val roteiro = when (effectiveFocus(rec)) {
             Focus.SALES -> settings.get(S.promptSales)
             Focus.TEAM -> settings.get(S.promptTeam)
             Focus.GENERIC -> settings.get(S.promptGeneric)
@@ -71,7 +72,8 @@ class ReportBuilder(private val llm: Llm, private val settings: SettingsStore) {
         val n = settings.get(S.itemsPerBlock)
         fun block(on: Boolean, l: List<Item>) = if (on) l.take(n) else emptyList()
         val a = r.analise
-        val vendas = a.foco == "vendas"
+        // Foco escolhido pelo usuário manda; só no automático vale o que o Claude classificou.
+        val vendas = when (effectiveFocus(rec)) { Focus.SALES -> true; Focus.AUTO -> a.foco == "vendas"; else -> false }
         return r.copy(
             titulo = if (settings.get(S.autoTitle) && r.titulo.isNotBlank()) r.titulo else rec.title.ifBlank { r.titulo },
             analise = a.copy(

@@ -61,4 +61,14 @@ class ReportBuilderTest {
         assertTrue(ctx.length > 100_000); assertTrue("[89:50]" in ctx)
         assertEquals(1, llm.calls.size)
     }
+
+    @Test fun userChosenSalesKeepsChanceEvenIfClaudeSaysGeneric() = runTest {
+        val j = json.replace("\"foco\":\"vendas\"", "\"foco\":\"generico\"")
+        val r = ReportBuilder(FakeLlm(mutableListOf(j)), MemorySettingsStore()).build(rec.copy(focus = Focus.SALES), segs, emptyList())
+        assertEquals("alta", r.analise.chanceFechar)
+        val t = ReportBuilder(FakeLlm(mutableListOf(json)), MemorySettingsStore()).build(rec.copy(focus = Focus.TEAM), segs, emptyList())
+        assertNull(t.analise.chanceFechar)
+        val a = ReportBuilder(FakeLlm(mutableListOf(j)), MemorySettingsStore()).build(rec, segs, emptyList())   // AUTO: vale o Claude
+        assertNull(a.analise.chanceFechar)
+    }
 }
