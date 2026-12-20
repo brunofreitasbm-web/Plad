@@ -12,6 +12,13 @@ import androidx.work.workDataOf
 import com.plad.app.sync.DriveSyncWorker
 import java.util.concurrent.TimeUnit
 
+// shortcut: limite fixo de tentativas das etapas que falam com a rede; upgrade: ajuste do usuário.
+internal const val MAX_TRIES = 5
+
+/** Sem internet ou Claude sobrecarregado (429/5xx): vale tentar de novo, até [MAX_TRIES]. [attempt] = runAttemptCount. */
+internal fun shouldRetry(e: Exception, attempt: Int): Boolean =
+    (e is java.io.IOException || (e is com.plad.shared.ai.ClaudeException && e.retryable)) && attempt + 1 < MAX_TRIES
+
 /** Encadeia transcrever -> aprender -> analisar -> enviar ao Drive. Chamar de novo para a mesma gravação só retoma se a cadeia anterior terminou. */
 object ProcessingQueue {
     fun enqueue(ctx: Context, recordingId: Long) {

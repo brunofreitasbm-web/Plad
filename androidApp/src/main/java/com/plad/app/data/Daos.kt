@@ -37,6 +37,7 @@ interface GlossaryDao {
     // Sem REPLACE: ele não dispara os gatilhos que mantêm o índice FTS em dia.
     @Insert suspend fun insert(e: GlossaryEntity): Long
     @Update suspend fun update(e: GlossaryEntity)
+    @Query("SELECT * FROM GlossaryEntity WHERE termKey = :key") suspend fun byKey(key: String): GlossaryEntity?
     @Query("SELECT * FROM GlossaryEntity WHERE id = :id") suspend fun get(id: Long): GlossaryEntity?
     @Query("""SELECT g.* FROM GlossaryEntity g JOIN GlossaryFts f ON g.id = f.rowid
               WHERE GlossaryFts MATCH :match ORDER BY g.seen DESC LIMIT :limit""")
@@ -52,16 +53,17 @@ interface GlossaryDao {
 
 @Database(
     entities = [RecordingEntity::class, SegmentEntity::class, SegmentFts::class, HighlightEntity::class, ReportEntity::class, GlossaryEntity::class, GlossaryFts::class],
-    version = 1, exportSchema = false,
+    version = 2, exportSchema = false,
 )
 abstract class PladDatabase : RoomDatabase() {
     abstract fun recordings(): RecordingDao
     abstract fun glossary(): GlossaryDao
 
     companion object {
+        // shortcut: sem migração (banco ainda não lançado); trocar por Migration antes da primeira versão publicada.
         @Volatile private var instance: PladDatabase? = null
         fun get(ctx: android.content.Context): PladDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(ctx.applicationContext, PladDatabase::class.java, "plad.db").build().also { instance = it }
+            instance ?: Room.databaseBuilder(ctx.applicationContext, PladDatabase::class.java, "plad.db").fallbackToDestructiveMigration().build().also { instance = it }
         }
     }
 }

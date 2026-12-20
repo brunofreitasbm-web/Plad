@@ -29,17 +29,33 @@ import kotlinx.serialization.json.put
 /** [retryable] false = tentar de novo não adianta (chave errada, pedido recusado). */
 class TranscriptionException(message: String, val retryable: Boolean = true) : Exception(message)
 
+/**
+ * Transcrição em duas etapas, para o id remoto poder ser gravado antes da espera longa:
+ * quem for reexecutado (o Android interrompe workers) só consulta, sem enviar o áudio de novo.
+ */
+interface ResumableTranscriber : Transcriber {
+    /** Envia o áudio, cria a transcrição e devolve o id remoto. */
+    suspend fun start(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?, language: String = "pt", speakerLabels: Boolean = true): String
+    /** Consulta até concluir ou até [budgetMs] esgotar (null = ainda processando; chame de novo). */
+    suspend fun await(remoteId: String, budgetMs: Long): TranscriptResult?
+}
+
 /** A chave é lida a cada chamada e nunca vai para log nem para mensagem de erro. */
 class AssemblyAiTranscriber(
     private val http: HttpClient,
     private val apiKey: () -> String,
     private val baseUrl: String = "https://api.assemblyai.com",
-    private val maxWaitMs: Long = 90 * 60_000L,
-) : Transcriber {
+    private val maxWaitMs: Long = MAX_WAIT_MS,
+) : ResumableTranscriber {
     private val json = Json { ignoreUnknownKeys = true }
 
-    // shortcut: o contrato Transcriber recebe ByteArray, então o áudio inteiro (até ~60 MB) fica na memória durante o envio.
     override suspend fun transcribe(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?): TranscriptResult {
+        val id = start(audio, vocabulary, maxSpeakers)
+        return await(id, maxWaitMs) ?: throw TranscriptionException("A transcrição demorou demais; vamos tentar de novo mais tarde.")
+    }
+
+    // shortcut: o contrato Transcriber recebe ByteArray, então o áudio inteiro (até ~60 MB) fica na memória durante o envio.
+    override suspend fun start(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?, language: String, speakerLabels: Boolean): String {
         val key = key()
         val up = http.post("$baseUrl/v2/upload") {
             header("authorization", key); contentType(ContentType.Application.OctetStream); setBody(audio)
@@ -48,28 +64,36 @@ class AssemblyAiTranscriber(
             ?: throw TranscriptionException("AssemblyAI não devolveu o endereço do áudio enviado.")
         val body = buildJsonObject {
             put("audio_url", uploadUrl)
-            put("language_code", "pt")
-            put("speaker_labels", true)
+            put("language_code", language)
+            put("speaker_labels", speakerLabels)
             if (vocabulary.isNotEmpty()) put("word_boost", buildJsonArray { vocabulary.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
-            if (maxSpeakers != null && maxSpeakers > 0) put("speakers_expected", maxSpeakers)
+            if (speakerLabels && maxSpeakers != null && maxSpeakers > 0) put("speakers_expected", maxSpeakers)
         }
         val created = http.post("$baseUrl/v2/transcript") {
             header("authorization", key); contentType(ContentType.Application.Json); setBody(body.toString())
         }
-        val id = obj(created, "criar a transcrição")["id"]?.jsonPrimitive?.contentOrNull
+        return obj(created, "criar a transcrição")["id"]?.jsonPrimitive?.contentOrNull
             ?: throw TranscriptionException("AssemblyAI não devolveu o número da transcrição.")
+    }
 
+    override suspend fun await(remoteId: String, budgetMs: Long): TranscriptResult? {
+        val key = key()
         var waited = 0L
-        var step = 2_000L
+        var step = POLL_START_MS
         while (true) {
-            val t = obj(http.get("$baseUrl/v2/transcript/$id") { header("authorization", key) }, "consultar a transcrição")
+            val t = obj(http.get("$baseUrl/v2/transcript/$remoteId") { header("authorization", key) }, "consultar a transcrição")
             when (t["status"]?.jsonPrimitive?.contentOrNull) {
-                "completed" -> return TranscriptResult(id, segments(t))
-                "error" -> throw TranscriptionException("AssemblyAI não conseguiu transcrever: ${t["error"]?.jsonPrimitive?.contentOrNull ?: "erro desconhecido"}")
+                "completed" -> return TranscriptResult(remoteId, segments(t))
+                "error" -> {
+                    val why = t["error"]?.jsonPrimitive?.contentOrNull ?: "erro desconhecido"
+                    // Áudio sem fala não é falha: o relatório diz "Não houve fala".
+                    if (NO_SPEECH.containsMatchIn(why)) return TranscriptResult(remoteId, emptyList())
+                    throw TranscriptionException("AssemblyAI não conseguiu transcrever: $why", retryable = false)
+                }
             }
-            if (waited >= maxWaitMs) throw TranscriptionException("A transcrição demorou demais; vamos tentar de novo mais tarde.")
+            if (waited >= budgetMs) return null
             delay(step); waited += step
-            step = minOf(step * 3 / 2, 30_000L)
+            step = minOf(step * 3 / 2, POLL_MAX_MS)
         }
     }
 
@@ -104,3 +128,9 @@ class AssemblyAiTranscriber(
         throw TranscriptionException("Falha ao $what (HTTP ${r.status.value}${detail?.let { ": $it" } ?: ""}).$hint", retryable = r.status.value >= 500 || r.status.value in listOf(408, 429))
     }
 }
+
+// shortcut: tempos fixos no código; upgrade se virarem ajuste do usuário.
+private const val MAX_WAIT_MS = 90 * 60_000L
+private const val POLL_START_MS = 2_000L
+private const val POLL_MAX_MS = 30_000L
+private val NO_SPEECH = Regex("no spoken audio|no speech|sem fala", RegexOption.IGNORE_CASE)

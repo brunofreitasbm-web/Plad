@@ -29,7 +29,7 @@ class GlossaryTools(
 
     /** Aplica as variantes de termos já confirmados, sem gastar passos do agente. */
     suspend fun applyKnownVariants() {
-        for (e in glossary.byStatus(TermStatus.CONFIRMED)) e.variants.forEach { replace(it, e.term) }
+        for (e in glossary.byStatus(TermStatus.CONFIRMED)) e.variants.filter { it.trim().length >= MIN_VARIANT }.forEach { replace(it, e.term) }
     }
 
     private suspend fun buscar(termo: String): String =
@@ -45,8 +45,10 @@ class GlossaryTools(
         if (old?.status == TermStatus.IGNORED) return "Termo ignorado pelo usuário; nada foi feito."
         if (old == null && confianca < K.minConfidenceValue(settings.get(K.minConfidence))) return "Confiança baixa demais; não foi sugerido."
         // Nunca inventar: a expansão só vale se aparece de fato na conversa.
-        val exp = i.str("expansao").trim().takeIf { it.isNotEmpty() && norm(it) in transcript }
+        val exp = i.str("expansao").trim().takeIf { it.isNotEmpty() && says(it) }
         val def = i.str("definicao").trim().ifEmpty { null }
+        // Só conta para a promoção automática quem tem expansão ou definição ancorada na conversa (a definição vem livre do modelo).
+        val anchored = exp != null || old?.expansion != null || (def != null && says(def))
         val trecho = i.str("trecho").trim()
         val first = touched.add(norm(termo))
         val e = if (old == null) GlossaryEntry(
@@ -55,7 +57,7 @@ class GlossaryTools(
         ) else {
             val same = old.status == TermStatus.CONFIRMED || def == null || old.definition == null || norm(old.definition) == norm(def)
             old.copy(
-                seen = if (first) (if (same) old.seen + 1 else 1) else old.seen,
+                seen = if (first && anchored) (if (same) old.seen + 1 else 1) else old.seen,
                 lastSeen = rec.startedAt,
                 expansion = old.expansion ?: exp,
                 definition = if (old.status == TermStatus.CONFIRMED) old.definition else def ?: old.definition,
@@ -63,7 +65,7 @@ class GlossaryTools(
                 examples = (old.examples + listOfNotNull(trecho.ifEmpty { null })).takeLast(3),
             )
         }
-        val saved = promoter.promote(e)
+        val saved = if (anchored) promoter.promote(e) else e
         glossary.upsert(saved)
         return "Termo \"$termo\" registrado (${saved.status}, visto ${saved.seen}x)."
     }
@@ -72,9 +74,10 @@ class GlossaryTools(
         val e = find(termo) ?: return "Termo desconhecido; nada foi corrigido."
         val ok = e.status == TermStatus.CONFIRMED || (e.status == TermStatus.SUGGESTED && !settings.get(K.onlyConfirmed))
         if (!ok) return "Só termos confirmados corrigem a transcrição."
-        if (trecho.isBlank()) return "Trecho vazio."
+        if (trecho.trim().length < MIN_VARIANT) return "Trecho curto demais; nada foi corrigido."
         val n = replace(trecho, e.term)
-        if (n > 0 && trecho !in e.variants) glossary.upsert(e.copy(variants = e.variants + trecho))
+        // Variante nova só entra no glossário para termo confirmado: ela é aplicada em toda gravação futura.
+        if (n > 0 && e.status == TermStatus.CONFIRMED && e.variants.none { it.equals(trecho, ignoreCase = true) }) glossary.upsert(e.copy(variants = e.variants + trecho))
         return "$n trecho(s) corrigido(s)."
     }
 
@@ -88,20 +91,25 @@ class GlossaryTools(
 
     private fun replace(from: String, to: String): Int {
         var n = 0
-        val re = Regex(Regex.escape(from), RegexOption.IGNORE_CASE)
+        val re = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(from.trim()) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
         segments = segments.map { s -> n += re.findAll(s.text).count(); s.copy(text = re.replace(s.text) { to }) }
         return n
     }
 
-    private suspend fun find(t: String) = glossary.find(t, 10).firstOrNull { e ->
+    private suspend fun find(t: String) = glossary.find(t, 50).firstOrNull { e ->
         (listOf(e.term) + e.variants).any { it.equals(t.trim(), ignoreCase = true) }
     }
+
+    private fun says(x: String) = " ${norm(x)} " in " $transcript "
 
     private fun describe(e: GlossaryEntry) = "${e.term}: ${e.status}; expansão=${e.expansion ?: "sem definição"}; definição=${e.definition ?: "-"}; visto ${e.seen}x"
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
     companion object {
+        /** shortcut: 3 caracteres fixos; variantes curtas ("ia") corrompem palavras e viram regra para sempre. */
+        private const val MIN_VARIANT = 3
+
         private fun tool(name: String, desc: String, vararg props: Pair<String, String>, required: List<String>) = buildJsonObject {
             put("name", name); put("description", desc)
             put("input_schema", buildJsonObject {

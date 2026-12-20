@@ -39,6 +39,33 @@ class KnowledgeAgentTest {
         assertTrue("O CPL subiu" in run(s = segs)[0].text)
     }
 
+    private val maria = listOf(Segment(1, "Ana", 0, 1, "A Maria disse que a fila está vazia, mas a IA ia resolver."))
+
+    @Test fun correctionRespectsWordBoundaryAndCase() = runTest {
+        g.upsert(GlossaryEntry(term = "IA", status = TermStatus.CONFIRMED))
+        val out = run(toolUse("corrigir_transcricao", "trecho" to "ia", "termo" to "IA"), s = maria)
+        assertEquals("A Maria disse que a fila está vazia, mas a IA ia resolver.", out[0].text)   // "ia" < 3 letras: recusado
+        g.upsert(g.term("IA").copy(term = "Marta", status = TermStatus.CONFIRMED, id = g.term("IA").id))
+        val out2 = run(toolUse("corrigir_transcricao", "trecho" to "maria", "termo" to "Marta"), s = maria)
+        assertTrue("A Marta disse" in out2[0].text && "vazia" in out2[0].text)
+        assertEquals(listOf("maria"), g.term("Marta").variants)
+    }
+
+    @Test fun shortVariantIsRefusedAndNeverStored() = runTest {
+        g.upsert(GlossaryEntry(term = "IA", status = TermStatus.CONFIRMED))
+        run(toolUse("corrigir_transcricao", "trecho" to "ia", "termo" to "IA"), s = maria)
+        assertTrue(g.term("IA").variants.isEmpty())
+        g.upsert(GlossaryEntry(term = "ZZZ", status = TermStatus.CONFIRMED, variants = listOf("ia")))
+        assertTrue("Maria" in run(s = maria)[0].text && "vazia" in run(s = maria)[0].text)   // variante curta antiga também não é aplicada
+    }
+
+    @Test fun variantOnlyStoredForConfirmedTerm() = runTest {
+        st.set(KnowledgeSettings.onlyConfirmed, false)
+        g.upsert(GlossaryEntry(term = "CPL", status = TermStatus.SUGGESTED))
+        run(toolUse("corrigir_transcricao", "trecho" to "cê pê éle", "termo" to "CPL"))
+        assertTrue(g.term("CPL").variants.isEmpty())
+    }
+
     @Test fun reappearanceSumsSeenAndLastSeen() = runTest {
         run(toolUse("propor_termo", "termo" to "CPL", "definicao" to "custo por lead", "confianca" to "0.9"))
         val rec2 = rec.copy(startedAt = 500)
@@ -73,14 +100,24 @@ class KnowledgeAgentTest {
     @Test fun promoterConfirmsAfterNSameDefinition() = runTest {
         st.set(KnowledgeSettings.confirmAfter, 2)
         fun propose() = KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "acordo de nível", "confianca" to "0.9"), done)), g, st)
-        propose().learn(rec, segs); assertEquals(TermStatus.SUGGESTED, g.term("SLA").status)
-        propose().learn(rec.copy(startedAt = 200), segs); assertEquals(TermStatus.CONFIRMED, g.term("SLA").status)
+        val s = listOf(Segment(1, "Ana", 0, 1, "O SLA é o acordo de nível combinado."))
+        propose().learn(rec, s); assertEquals(TermStatus.SUGGESTED, g.term("SLA").status)
+        propose().learn(rec.copy(startedAt = 200), s); assertEquals(TermStatus.CONFIRMED, g.term("SLA").status)
+    }
+
+    @Test fun definitionNotInConversationNeverAutoConfirms() = runTest {
+        st.set(KnowledgeSettings.confirmAfter, 2)
+        repeat(3) { n ->
+            KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "acordo de nível", "confianca" to "0.9"), done)), g, st).learn(rec.copy(startedAt = n.toLong()), segs)
+        }
+        assertEquals(TermStatus.SUGGESTED, g.term("SLA").status); assertEquals(1, g.term("SLA").seen)
     }
 
     @Test fun differentDefinitionRestartsCount() = runTest {
         st.set(KnowledgeSettings.confirmAfter, 2)
-        KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "a", "confianca" to "0.9"), done)), g, st).learn(rec, segs)
-        KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "b", "confianca" to "0.9"), done)), g, st).learn(rec, segs)
+        val s = listOf(Segment(1, "Ana", 0, 1, "SLA quer dizer alfa ou beta"))
+        KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "alfa", "confianca" to "0.9"), done)), g, st).learn(rec, s)
+        KnowledgeAgent(FakeToolLlm(listOf(toolUse("propor_termo", "termo" to "SLA", "definicao" to "beta", "confianca" to "0.9"), done)), g, st).learn(rec, s)
         assertEquals(TermStatus.SUGGESTED, g.term("SLA").status)
     }
 

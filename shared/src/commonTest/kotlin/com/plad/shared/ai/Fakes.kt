@@ -54,5 +54,10 @@ class FakeRecordings : RecordingRepository {
     override suspend fun report(recordingId: Long): Report? = null
     override suspend fun addHighlight(h: Highlight) {}
     override suspend fun highlights(recordingId: Long) = emptyList<Highlight>()
-    override suspend fun search(query: String, limit: Int) = hits
+    /** Se preenchido, imita o AND do FTS: só devolve trechos que contêm todas as palavras da consulta. */
+    var corpus: List<SearchHit>? = null
+    override suspend fun search(query: String, limit: Int) = corpus?.let { c ->
+        val w = Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()
+        c.filter { h -> w.all { it in h.snippet.lowercase() } }
+    } ?: hits
 }

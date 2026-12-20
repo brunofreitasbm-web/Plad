@@ -51,11 +51,17 @@ class RoomGlossaryRepository(private val db: PladDatabase) : GlossaryRepository 
 
     override suspend fun find(query: String, limit: Int): List<GlossaryEntry> {
         val m = ftsMatch(query) ?: return emptyList()
-        return dao.find(m, limit).map { it.toModel() }
+        // O termo exato vem primeiro: com muitos termos de mesmo prefixo ele podia ficar fora do limite.
+        val exact = dao.byKey(query.trim().lowercase())
+        return ((listOfNotNull(exact)) + dao.find(m, limit)).distinctBy { it.id }.take(limit).map { it.toModel() }
     }
     override suspend fun get(id: Long) = dao.get(id)?.toModel()
-    override suspend fun upsert(e: GlossaryEntry): Long =
-        if (e.id == 0L) dao.insert(e.toEntity()) else { dao.update(e.toEntity()); e.id }
+    override suspend fun upsert(e: GlossaryEntry): Long {
+        // Termo novo que já existe (mesma chave) atualiza o existente em vez de duplicar.
+        val id = if (e.id == 0L) dao.byKey(e.term.trim().lowercase())?.id ?: 0L else e.id
+        if (id == 0L) return dao.insert(e.toEntity())
+        dao.update(e.copy(id = id).toEntity()); return id
+    }
     override suspend fun byStatus(s: TermStatus) = dao.byStatus(s).map { it.toModel() }
     override suspend fun forContext(client: String?, area: String?, limit: Int) = dao.forContext(client, area, limit).map { it.toModel() }
     override fun observePending(): Flow<List<GlossaryEntry>> = dao.observePending().map { l -> l.map { it.toModel() } }

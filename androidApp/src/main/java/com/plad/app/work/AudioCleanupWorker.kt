@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import com.plad.app.AppGraph
 import com.plad.shared.model.RecordingRepository
 import com.plad.shared.model.Status
+import com.plad.shared.settings.ConnectionSettings
 import com.plad.shared.settings.PrivacySettings
 import com.plad.shared.settings.SettingsStore
 import kotlinx.coroutines.flow.first
@@ -30,15 +31,20 @@ class AudioCleanupWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
 
 internal suspend fun cleanup(repo: RecordingRepository, settings: SettingsStore, now: Long) {
     val policy = settings.get(PrivacySettings.audioDelete)
-    val dropText = !settings.get(PrivacySettings.keepTranscript)
     for (r in repo.observeAll().first()) {
-        if (r.status == Status.READY && dropText) repo.saveSegments(r.id, emptyList())
+        if (PrivacySettings.transcriptDroppable(r, settings.get(PrivacySettings.keepTranscript), settings.get(ConnectionSettings.driveOn), settings.get(ConnectionSettings.driveTranscript)))
+            repo.saveSegments(r.id, emptyList())
         val path = r.audioPath ?: continue
         if (!PrivacySettings.audioExpired(r, policy, now)) continue
         // Apaga o .m4a final e blocos que ficaram ao lado (nome "<base>.*" ou "<base>_*"; convenção a confirmar com a gravação).
         val f = File(path)
         f.parentFile?.listFiles { x -> f.nameWithoutExtension.let { b -> x.name.startsWith("$b.") || x.name.startsWith("${b}_") } }?.forEach { it.deleteRecursively() }
         f.delete()
-        repo.update(r.copy(audioPath = null, audioDeletedAt = now))
+        markAudioDeleted(repo, r.id, now)
     }
+}
+
+/** Relê a gravação antes de gravar, para não desfazer mudanças feitas durante a limpeza. */
+internal suspend fun markAudioDeleted(repo: RecordingRepository, id: Long, now: Long) {
+    repo.get(id)?.let { repo.update(it.copy(audioPath = null, audioDeletedAt = now)) }
 }

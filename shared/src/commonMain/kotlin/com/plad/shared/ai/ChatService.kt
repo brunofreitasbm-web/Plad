@@ -3,6 +3,7 @@ package com.plad.shared.ai
 import com.plad.shared.model.GlossaryRepository
 import com.plad.shared.model.Llm
 import com.plad.shared.model.RecordingRepository
+import com.plad.shared.model.SearchHit
 
 /** Pergunta sobre uma gravação (recordingId) ou sobre todas (null). [glossary] é opcional: com ele, o chat usa as siglas do usuário. */
 class ChatService(
@@ -19,7 +20,7 @@ class ChatService(
             if (segs.isEmpty()) return "Esta gravação ainda não tem transcrição."
             return llm.complete(SYSTEM, "Pergunta: $question$termsNote", transcriptContext(rec, segs))
         }
-        val hits = recordings.search(question)
+        val hits = searchAny(question)
         if (hits.isEmpty()) return "Não encontrei nada sobre isso nas suas gravações."
         val byId = hits.map { it.recordingId }.distinct().associateWith { recordings.get(it) }
         val trechos = hits.joinToString("\n") { h ->
@@ -29,7 +30,28 @@ class ChatService(
         return llm.complete(SYSTEM, "Trechos encontrados:\n$trechos$termsNote\n\nPergunta: $question")
     }
 
+    /**
+     * A busca do repositório exige todas as palavras (AND); uma pergunta inteira quase nunca casa.
+     * Busca cada palavra-chave (sem as vazias) e ordena os trechos pelo número de palavras que casam (OR com relevância).
+     */
+    private suspend fun searchAny(question: String): List<SearchHit> {
+        val words = Regex("[\\p{L}\\p{N}]+").findAll(question.lowercase()).map { it.value }.toList()
+        val keys = words.filter { it !in STOP && it.length > 1 }.distinct().ifEmpty { words.distinct() }
+        val score = linkedMapOf<Pair<Long, Long>, Pair<SearchHit, Int>>()
+        for (k in keys) for (h in recordings.search(k)) {
+            val id = h.recordingId to h.startMs
+            score[id] = h to ((score[id]?.second ?: 0) + 1)
+        }
+        return score.values.sortedByDescending { it.second }.map { it.first }.take(MAX_HITS)
+    }
+
     private companion object {
+        // shortcut: lista curta de palavras vazias do português e limite fixo de trechos; upgrade: busca FTS com OR e rank (bm25).
+        const val MAX_HITS = 20
+        val STOP = ("o a os as um uma uns umas de do da dos das em no na nos nas por pelo pela para com sem sobre entre até ao aos à às " +
+            "que qual quais quem como quando onde porque e ou mas se já não sim isso isto esse essa este esta aquele aquela " +
+            "é são era foi ficou ficaram ser sido estar está estava tem têm ter teve há haver fazer fez disse falou falamos me meu minha eu você nós").split(' ').toSet()
+
         const val SYSTEM = "Responda em português do Brasil, só com base na conversa ou nos trechos dados. Cite sempre a gravação, a data e o minuto de onde veio cada informação. Se a resposta não estiver lá, diga que não encontrou."
 
         /** dd/MM/aaaa (UTC), sem depender de biblioteca de datas. */

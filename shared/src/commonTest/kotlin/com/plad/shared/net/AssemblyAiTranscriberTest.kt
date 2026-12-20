@@ -60,4 +60,33 @@ class AssemblyAiTranscriberTest {
         AssemblyAiTranscriber(HttpClient(engine), { "k" }).deleteRemote("t1")
         assertEquals(HttpMethod.Delete, method); assertEquals("/v2/transcript/t1", path)
     }
+
+    private fun errorEngine(msg: String) = MockEngine { respond("""{"id":"t1","status":"error","error":"$msg"}""", HttpStatusCode.OK, jsonHeaders) }
+
+    @Test fun serviceErrorIsNotRetryable() = runTest {
+        val e = assertFailsWith<TranscriptionException> { AssemblyAiTranscriber(HttpClient(errorEngine("Internal failure")), { "k" }).await("t1", 0) }
+        assertEquals(false, e.retryable)
+    }
+
+    @Test fun noSpeechBecomesEmptyTranscript() = runTest {
+        val r = AssemblyAiTranscriber(HttpClient(errorEngine("No spoken audio detected")), { "k" }).await("t1", 0)!!
+        assertEquals("t1", r.remoteId); assertTrue(r.segments.isEmpty())
+    }
+
+    @Test fun awaitReturnsNullWhenBudgetEndsAndNeverUploads() = runTest {
+        val paths = mutableListOf<String>()
+        val engine = MockEngine { paths += it.url.encodedPath; respond("""{"id":"t1","status":"processing"}""", HttpStatusCode.OK, jsonHeaders) }
+        assertEquals(null, AssemblyAiTranscriber(HttpClient(engine), { "k" }).await("t1", 5_000))
+        assertTrue(paths.all { it == "/v2/transcript/t1" })
+    }
+
+    @Test fun languageAndSpeakerLabelsComeFromArguments() = runTest {
+        var body = ""
+        val engine = MockEngine { req ->
+            if (req.url.encodedPath == "/v2/upload") respond("""{"upload_url":"u"}""", HttpStatusCode.OK, jsonHeaders)
+            else { body = req.body.toByteArray().decodeToString(); respond("""{"id":"t9"}""", HttpStatusCode.OK, jsonHeaders) }
+        }
+        assertEquals("t9", AssemblyAiTranscriber(HttpClient(engine), { "k" }).start(ByteArray(1), emptyList(), null, "en", false))
+        assertTrue("\"language_code\":\"en\"" in body && "\"speaker_labels\":false" in body)
+    }
 }
