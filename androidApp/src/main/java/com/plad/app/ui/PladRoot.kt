@@ -46,7 +46,6 @@ import com.plad.shared.export.WhatsAppMessageBuilder
 import com.plad.shared.model.*
 import com.plad.shared.settings.RecordingSettings
 import com.plad.shared.settings.AnalysisSettings
-import com.plad.shared.settings.AppearanceSettings
 import com.plad.shared.settings.WhatsappSettings
 import kotlinx.coroutines.launch
 

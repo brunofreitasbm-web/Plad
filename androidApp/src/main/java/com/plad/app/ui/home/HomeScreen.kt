@@ -47,7 +47,7 @@ suspend fun homeRows(repo: RecordingRepository, recs: List<Recording>, query: St
             cache.getOrPut(r.id to r.readyAt) {
                 val a = repo.report(r.id)
                 HomeRow(r, a?.analise?.insights?.firstOrNull()?.texto ?: a?.resumo?.takeIf { it.isNotBlank() }, a?.analise?.riscos?.size ?: 0, a?.analise?.pendencias?.size ?: 0)
-            }.copy(rec = r)
+            }.let { it.copy(rec = r, insight = it.insight?.let { t -> com.plad.shared.model.SpeakerNames.apply(t, r.speakerNames) }) }
         }
     }
     val byId = recs.associateBy { it.id }
