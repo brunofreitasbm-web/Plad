@@ -22,5 +22,12 @@ Formato (Item = {"texto": "", "minuto": 0, "falante": "", "responsavel": null, "
 O mapa mental é markdown com tópicos aninhados (- ). Blocos desligados ficam como lista vazia ou texto vazio.
 Se o glossário for dado, use cada sigla sempre da mesma forma: SIGLA (expansão) na primeira vez e só a sigla depois. Nunca crie expansão que o glossário não traga."""
 
+    /** Rótulo único dos serviços de voz que não separam falantes (DeepSeek). */
+    const val NO_SPEAKER = "Voz"
+    const val NO_SPEAKER_NOTE = "Sem separação de falantes neste serviço de voz."
+
+    /** Só entra no prompt quando todos os segmentos têm o mesmo rótulo "Voz". */
+    const val NO_SPEAKER_RULES = """A transcrição NÃO separa quem falou: todos os trechos vêm como "Voz". Infira quem falou pelo contexto (quem pergunta, quem decide, quem foi citado) somente quando o texto deixar claro, e SEM inventar nomes: use papéis como "o cliente" ou "o gestor", ou deixe "falante" vazio. Sempre cite o minuto de origem de cada item."""
+
     const val AUTO_FOCUS = """Primeiro identifique o tipo da conversa (vendas, equipe ou generico), escreva-o em analise.foco e siga o roteiro correspondente abaixo."""
 }
