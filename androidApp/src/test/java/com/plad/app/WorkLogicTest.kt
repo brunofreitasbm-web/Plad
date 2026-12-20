@@ -1,0 +1,115 @@
+package com.plad.app
+
+import android.net.Uri
+import androidx.room.Room
+import com.plad.app.data.PladDatabase
+import com.plad.app.data.RoomGlossaryRepository
+import com.plad.app.data.RoomRecordingRepository
+import com.plad.app.importer.AudioImporter
+import com.plad.app.work.cleanup
+import com.plad.app.work.transcribe
+import com.plad.shared.model.GlossaryEntry
+import com.plad.shared.model.Recording
+import com.plad.shared.model.Segment
+import com.plad.shared.model.Status
+import com.plad.shared.model.TermStatus
+import com.plad.shared.model.Transcriber
+import com.plad.shared.model.TranscriptResult
+import com.plad.shared.net.TranscriptionException
+import com.plad.shared.settings.MemorySettingsStore
+import com.plad.shared.settings.PrivacySettings
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+class WorkLogicTest {
+    private lateinit var db: PladDatabase
+    private lateinit var rec: RoomRecordingRepository
+    private lateinit var gl: RoomGlossaryRepository
+    private val settings = MemorySettingsStore()
+    private val dir = File(RuntimeEnvironment.getApplication().cacheDir, "worklogic").apply { deleteRecursively(); mkdirs() }
+
+    private class Fake(val fail: Exception? = null) : Transcriber {
+        var vocab: List<String>? = null; var deleted: String? = null
+        override suspend fun transcribe(audio: ByteArray, vocabulary: List<String>, maxSpeakers: Int?): TranscriptResult {
+            vocab = vocabulary; fail?.let { throw it }
+            return TranscriptResult("r1", listOf(Segment(0, "Falante A", 0, 10, "oi")))
+        }
+        override suspend fun deleteRemote(remoteId: String) { deleted = remoteId }
+    }
+
+    @Before fun open() {
+        db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), PladDatabase::class.java).allowMainThreadQueries().build()
+        rec = RoomRecordingRepository(db); gl = RoomGlossaryRepository(db)
+    }
+    @After fun close() = db.close()
+
+    private suspend fun newRec(): Pair<Long, File> {
+        val f = File(dir, "a.m4a").apply { writeBytes(ByteArray(10)) }
+        return rec.insert(Recording(startedAt = 1, audioPath = f.path, client = "Acme")) to f
+    }
+
+    @Test fun transcribeSavesSegmentsMovesToLearningDeletesRemoteAndSendsConfirmedVocabulary() = runBlocking {
+        val (id, f) = newRec()
+        gl.upsert(GlossaryEntry(term = "CPL", variants = listOf("cê pê éle"), status = TermStatus.CONFIRMED))
+        gl.upsert(GlossaryEntry(term = "XYZ", status = TermStatus.SUGGESTED))
+        val t = Fake()
+        transcribe(id, rec, gl, settings, t)
+        val r = rec.get(id)!!
+        assertEquals(Status.LEARNING, r.status); assertEquals("r1", r.remoteTranscriptId); assertNull(r.error)
+        assertEquals(1, rec.segments(id).size); assertEquals(id, rec.segments(id)[0].recordingId)
+        assertEquals("r1", t.deleted); assertEquals(listOf("CPL", "cê pê éle"), t.vocab)
+        assertTrue(f.exists())
+    }
+
+    @Test fun keepsRemoteWhenSettingOff() = runBlocking {
+        val (id, _) = newRec(); settings.set(PrivacySettings.deleteRemote, false)
+        val t = Fake(); transcribe(id, rec, gl, settings, t); assertNull(t.deleted)
+    }
+
+    @Test fun failureKeepsAudioAndPropagates() = runBlocking {
+        val (id, f) = newRec()
+        assertFailsWith<TranscriptionException> { transcribe(id, rec, gl, settings, Fake(TranscriptionException("sem chave", false))) }
+        assertTrue(f.exists()); assertEquals(Status.UPLOADING, rec.get(id)!!.status)
+    }
+
+    @Test fun missingAudioIsPermanentError() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1, audioPath = File(dir, "nao-existe.m4a").path))
+        val e = assertFailsWith<TranscriptionException> { transcribe(id, rec, gl, settings, Fake()) }
+        assertFalse(e.retryable)
+    }
+
+    @Test fun cleanupDeletesOnlyReadyExpiredAndBlocks() = runBlocking {
+        val ready = File(dir, "r1.m4a").apply { writeText("x") }; val block = File(dir, "r1_part2.m4a").apply { writeText("x") }
+        val other = File(dir, "r10.m4a").apply { writeText("x") }
+        val notReady = File(dir, "n.m4a").apply { writeText("x") }
+        val a = rec.insert(Recording(startedAt = 1, status = Status.READY, readyAt = 0, audioPath = ready.path))
+        val b = rec.insert(Recording(startedAt = 1, status = Status.ANALYZING, readyAt = 0, audioPath = notReady.path))
+        rec.insert(Recording(startedAt = 1, status = Status.READY, readyAt = 0, audioPath = other.path, keepAudio = true))
+        cleanup(rec, settings, now = 49 * 3_600_000L)
+        assertFalse(ready.exists()); assertFalse(block.exists()); assertTrue(other.exists()); assertTrue(notReady.exists())
+        assertNotNull(rec.get(a)!!.audioDeletedAt); assertNull(rec.get(a)!!.audioPath); assertNull(rec.get(b)!!.audioDeletedAt)
+    }
+
+    @Test fun importCopiesFileAndCreatesRecording() = runBlocking {
+        AppGraph.recordings = rec
+        val src = File(dir, "reuniao.mp3").apply { writeBytes(ByteArray(5) { 1 }) }
+        var queued = -1L
+        val id = AudioImporter.import(RuntimeEnvironment.getApplication(), Uri.fromFile(src)) { queued = it }
+        val r = rec.get(id)!!
+        assertEquals("import", r.source); assertEquals(Status.RECORDED, r.status); assertEquals("reuniao", r.title); assertEquals(id, queued)
+        assertEquals(5, File(r.audioPath!!).length()); assertTrue(r.audioPath!!.endsWith(".mp3"))
+    }
+}
