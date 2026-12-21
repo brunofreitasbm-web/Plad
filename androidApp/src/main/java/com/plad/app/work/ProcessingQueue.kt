@@ -30,6 +30,16 @@ object ProcessingQueue {
         WorkManager.getInstance(ctx).enqueueUniqueWork("plad-drive-$recordingId", ExistingWorkPolicy.REPLACE, req)
     }
 
+    /** Só a análise (e o Drive depois), para gravação que ficou sem relatório com a análise automática desligada. Pedidos repetidos não duplicam. */
+    fun enqueueAnalysis(ctx: Context, recordingId: Long) {
+        val data = workDataOf("recordingId" to recordingId, "manual" to true)
+        val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        fun step(w: Class<out ListenableWorker>) = OneTimeWorkRequest.Builder(w)
+            .setInputData(data).setConstraints(net).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(ctx).beginUniqueWork("plad-analyze-$recordingId", ExistingWorkPolicy.KEEP, step(AnalyzeWorker::class.java))
+            .then(step(DriveSyncWorker::class.java)).enqueue()
+    }
+
     fun enqueue(ctx: Context, recordingId: Long) {
         val data = workDataOf("recordingId" to recordingId)
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

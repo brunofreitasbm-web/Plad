@@ -40,6 +40,7 @@ fun ReportScreen(
     onBack: () -> Unit,
     dark: Boolean = false,
     onRetry: () -> Unit = {},
+    onAnalyze: () -> Unit = {},
     onKeepAudio: (Boolean) -> Unit = {},
     startInternal: Boolean = false,
     startAttachPdf: Boolean = false,
@@ -81,10 +82,12 @@ fun ReportScreen(
                         Text("Não consegui terminar esta gravação. Seu áudio está guardado, é só tentar de novo.", style = MaterialTheme.typography.bodyLarge)
                         Button(onRetry, Modifier.heightIn(min = 48.dp)) { Text("Tentar de novo") }
                     }
-                } else Text(
-                    if (rec.status == Status.READY) "Não encontrei o relatório desta gravação." else statusLabel(rec.status),
-                    Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge,
-                )
+                } else if (rec.status == Status.READY) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Esta gravação só tem a transcrição. Gere a análise quando quiser.", style = MaterialTheme.typography.bodyLarge)
+                        Button(onAnalyze, Modifier.heightIn(min = 48.dp)) { Text("Gerar análise") }
+                    }
+                } else Text(statusLabel(rec.status), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
             ScrollableTabRow(tab, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {

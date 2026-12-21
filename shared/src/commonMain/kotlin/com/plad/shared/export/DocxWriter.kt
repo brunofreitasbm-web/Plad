@@ -5,9 +5,9 @@ import com.plad.shared.model.Report
 
 /** DOCX mínimo (zip sem compressão com três arquivos XML); abre no Word e no Google Docs. */
 class DocxWriter {
-    fun write(rec: Recording, report: Report): ByteArray {
+    fun write(rec: Recording, report: Report, includeTranscript: Boolean = false, segments: List<com.plad.shared.model.Segment> = emptyList()): ByteArray {
         val body = StringBuilder()
-        for (line in MarkdownExporter.export(rec, report).lines()) {
+        for (line in MarkdownExporter.export(rec, report, includeTranscript, segments).lines()) {
             if (line.isBlank()) continue
             val h = Regex("^(#{1,6}) (.*)").matchEntire(line)
             val li = Regex("^\\s*- (.*)").matchEntire(line)

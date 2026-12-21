@@ -6,6 +6,6 @@ package com.plad.shared.settings
  */
 object AllSettings {
     val all: List<Setting<*>> get() =
-        ConnectionSettings.all + RecordingSettings.all + CallSettings.all + AnalysisSettings.all +
+        ConnectionSettings.all + AsrSettings.all + RecordingSettings.all + CallSettings.all + AnalysisSettings.all +
         KnowledgeSettings.all + WhatsappSettings.all + PrivacySettings.all + AppearanceSettings.all
 }

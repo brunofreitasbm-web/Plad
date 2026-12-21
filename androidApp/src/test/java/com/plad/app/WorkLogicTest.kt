@@ -167,6 +167,15 @@ class WorkLogicTest {
         assertEquals("Meu nome", rec.get(id)!!.title)
     }
 
+    @Test fun autoAnalysisOffLeavesReadyWithoutReport() = runBlocking {
+        assertTrue(com.plad.app.work.shouldAnalyze(settings, false))                                   // padrão: ligado
+        settings.set(com.plad.shared.settings.AnalysisSettings.autoAnalyze, false)
+        assertFalse(com.plad.app.work.shouldAnalyze(settings, false)); assertTrue(com.plad.app.work.shouldAnalyze(settings, true))   // manual ignora o ajuste
+        val id = rec.insert(Recording(startedAt = 1, title = "Minha", status = Status.ANALYZING))
+        com.plad.app.work.finishWithoutReport(rec, rec.get(id)!!)
+        val r = rec.get(id)!!; assertEquals(Status.READY, r.status); assertEquals("Minha", r.title); assertNull(rec.report(id))
+    }
+
     @Test fun markAudioDeletedKeepsEditsMadeMeanwhile() = runBlocking {
         val id = rec.insert(Recording(startedAt = 1, audioPath = "x", status = Status.READY))
         rec.update(rec.get(id)!!.copy(title = "Novo", client = "Acme"))

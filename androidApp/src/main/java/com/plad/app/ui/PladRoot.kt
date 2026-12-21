@@ -103,7 +103,7 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         },
                         onSave = { rec, f ->
                             scope.launch {
-                                runCatching { shareReportFile(ctx, buildReportFile(ctx, rec, g.recordings.report(rec.id)!!, f), f) }
+                                runCatching { shareReportFile(ctx, buildReportFile(ctx, rec, g.recordings.report(rec.id), f, g.recordings.segments(rec.id)), f) }
                                     .onFailure { Toast.makeText(ctx, "Não consegui gerar o arquivo.", Toast.LENGTH_LONG).show() }
                             }
                         },
@@ -145,6 +145,7 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         },
                         onShareWhatsApp = { text, internal, pdf -> onShareWhatsApp(id, text, internal, pdf) }, onBack = { nav.popBackStack() },
                         onRetry = { scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(status = Status.RECORDED, error = null)) }; ProcessingQueue.enqueue(ctx, id) } },
+                        onAnalyze = { ProcessingQueue.enqueueAnalysis(ctx, id) },
                         onKeepAudio = { keep -> scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(keepAudio = keep)) } } },
                         startInternal = g.settings.get(WhatsappSettings.version) == "internal", startAttachPdf = g.settings.get(WhatsappSettings.attachPdf),
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
