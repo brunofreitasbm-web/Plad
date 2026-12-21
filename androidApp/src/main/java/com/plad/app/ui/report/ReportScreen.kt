@@ -88,9 +88,18 @@ fun ReportScreen(
                         Button(onRetry, Modifier.heightIn(min = 48.dp)) { Text("Tentar de novo") }
                     }
                 } else if (rec.status == Status.READY) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Esta gravação só tem a transcrição. Gere a análise quando quiser.", style = MaterialTheme.typography.bodyLarge)
-                        Button(onAnalyze, Modifier.heightIn(min = 48.dp)) { Text("Gerar análise") }
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Esta gravação só tem a transcrição. Gere a análise quando quiser.", style = MaterialTheme.typography.bodyLarge)
+                            Button(onAnalyze, Modifier.heightIn(min = 48.dp)) { Text("Gerar análise") }
+                        }
+                        // a transcrição fica à vista: é o que o ajuste "Analisar automaticamente" desligado entrega
+                        Box(Modifier.weight(1f)) {
+                            TranscriptTab(
+                                rawSegments, segments, rec.speakerNames, emptyList(), onSaveSpeakerNames,
+                                false, { o, t -> onEditSegment(o, t) }, onAnalyze,
+                            )
+                        }
                     }
                 } else Text(statusLabel(rec.status), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
                 return@Column

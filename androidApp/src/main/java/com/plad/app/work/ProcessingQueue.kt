@@ -30,13 +30,13 @@ object ProcessingQueue {
         WorkManager.getInstance(ctx).enqueueUniqueWork("plad-drive-$recordingId", ExistingWorkPolicy.REPLACE, req)
     }
 
-    /** Só a análise (e o Drive depois), para gravação que ficou sem relatório com a análise automática desligada. Pedidos repetidos não duplicam. */
+    /** Só a análise (e o Drive depois): para gravação sem relatório (análise automática desligada) ou depois de editar a transcrição. Ignora o ajuste automático; um pedido novo substitui o anterior. */
     fun enqueueAnalysis(ctx: Context, recordingId: Long) {
         val data = workDataOf("recordingId" to recordingId, "manual" to true)
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         fun step(w: Class<out ListenableWorker>) = OneTimeWorkRequest.Builder(w)
             .setInputData(data).setConstraints(net).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
-        WorkManager.getInstance(ctx).beginUniqueWork("plad-analyze-$recordingId", ExistingWorkPolicy.KEEP, step(AnalyzeWorker::class.java))
+        WorkManager.getInstance(ctx).beginUniqueWork("plad-analyze-$recordingId", ExistingWorkPolicy.REPLACE, step(AnalyzeWorker::class.java))
             .then(step(DriveSyncWorker::class.java)).enqueue()
     }
 
@@ -59,16 +59,6 @@ object ProcessingQueue {
         WorkManager.getInstance(ctx).beginUniqueWork("plad-process-$recordingId", ExistingWorkPolicy.KEEP, step(KnowledgeWorker::class.java))
             .then(step(AnalyzeWorker::class.java)).then(step(DriveSyncWorker::class.java))
             .enqueue()
-    }
-
-    /** Gera a análise de novo (por exemplo depois de editar a transcrição) e atualiza o Drive. Um pedido novo substitui o anterior. */
-    fun enqueueAnalysis(ctx: Context, recordingId: Long) {
-        val data = workDataOf("recordingId" to recordingId)
-        val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        fun step(w: Class<out ListenableWorker>) = OneTimeWorkRequest.Builder(w)
-            .setInputData(data).setConstraints(net).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
-        WorkManager.getInstance(ctx).beginUniqueWork("plad-analyze-$recordingId", ExistingWorkPolicy.REPLACE, step(AnalyzeWorker::class.java))
-            .then(step(DriveSyncWorker::class.java)).enqueue()
     }
 
     /** Cancela a cadeia da gravação (ao apagá-la), para nenhuma etapa rodar sobre uma gravação que não existe mais. */
