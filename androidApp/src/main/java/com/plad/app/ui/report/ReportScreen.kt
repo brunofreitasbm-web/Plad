@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,11 +41,14 @@ fun ReportScreen(
     onBack: () -> Unit,
     dark: Boolean = false,
     onRetry: () -> Unit = {},
+    onAnalyze: () -> Unit = {},
     onKeepAudio: (Boolean) -> Unit = {},
     startInternal: Boolean = false,
     startAttachPdf: Boolean = false,
     speakerPrompt: Boolean = false,
     onSaveSpeakerNames: (Map<String, String>) -> Unit = {},
+    onEditSegment: (original: Segment, newText: String) -> Unit = { _, _ -> },
+    onReanalyze: () -> Unit = {},
     now: Long = System.currentTimeMillis(),
 ) {
     // os nomes escolhidos valem em tudo que aparece aqui; os rótulos originais continuam nos trechos guardados
@@ -56,6 +60,8 @@ fun ReportScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var sharing by remember { mutableStateOf(false) }
     var snippetOf by remember { mutableStateOf<Item?>(null) }
+    // true depois de editar um trecho nesta tela: o relatório continua o de antes (só a transcrição muda)
+    var edited by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -81,10 +87,21 @@ fun ReportScreen(
                         Text("Não consegui terminar esta gravação. Seu áudio está guardado, é só tentar de novo.", style = MaterialTheme.typography.bodyLarge)
                         Button(onRetry, Modifier.heightIn(min = 48.dp)) { Text("Tentar de novo") }
                     }
-                } else Text(
-                    if (rec.status == Status.READY) "Não encontrei o relatório desta gravação." else statusLabel(rec.status),
-                    Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge,
-                )
+                } else if (rec.status == Status.READY) {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Esta gravação só tem a transcrição. Gere a análise quando quiser.", style = MaterialTheme.typography.bodyLarge)
+                            Button(onAnalyze, Modifier.heightIn(min = 48.dp)) { Text("Gerar análise") }
+                        }
+                        // a transcrição fica à vista: é o que o ajuste "Analisar automaticamente" desligado entrega
+                        Box(Modifier.weight(1f)) {
+                            TranscriptTab(
+                                rawSegments, segments, rec.speakerNames, emptyList(), onSaveSpeakerNames,
+                                false, { o, t -> onEditSegment(o, t) }, onAnalyze,
+                            )
+                        }
+                    }
+                } else Text(statusLabel(rec.status), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
             ScrollableTabRow(tab, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
@@ -96,7 +113,10 @@ fun ReportScreen(
                 1 -> MinutesTab(report, itemsPerBlock) { snippetOf = it }
                 2 -> if (report.mapaMarkdown.isBlank()) Text("Não há mapa para esta conversa.", Modifier.padding(24.dp)) else MindMap(report.mapaMarkdown, dark, Modifier.fillMaxSize())
                 3 -> ChatTab(ask)
-                else -> TranscriptTab(rawSegments, segments, rec.speakerNames, rawReport?.ata?.participantes.orEmpty(), onSaveSpeakerNames)
+                else -> TranscriptTab(
+                    rawSegments, segments, rec.speakerNames, rawReport?.ata?.participantes.orEmpty(), onSaveSpeakerNames,
+                    edited, { o, t -> edited = true; onEditSegment(o, t) }, { edited = false; onReanalyze() },
+                )
             }
         }
     }
@@ -217,13 +237,22 @@ private fun SpeakerAsk(onName: () -> Unit, onDismiss: () -> Unit) = Card(
 private fun TranscriptTab(
     rawSegments: List<Segment>, segments: List<Segment>, names: Map<String, String>, suggestions: List<String>,
     onSave: (Map<String, String>) -> Unit,
+    edited: Boolean, onEditSegment: (Segment, String) -> Unit, onReanalyze: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<SpeakerInfo?>(null) }
+    var editingSegment by remember { mutableStateOf<Segment?>(null) }   // o trecho original (rótulos sem nomes trocados)
     val speakers = remember(rawSegments, names) { SpeakerNames.speakers(rawSegments, names) }
     if (segments.isEmpty()) Text("A transcrição não ficou guardada neste aparelho.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (edited) item(key = "editado") { EditedNotice(onReanalyze) }
         if (speakers.size >= 2) item(key = "quem-falou") { WhoSpoke(speakers) { editing = it } }
-        items(segments) { SegmentRow(it) }
+        itemsIndexed(segments) { i, seg ->
+            // tocar no trecho abre a edição do texto
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Editar o texto") { editingSegment = rawSegments.getOrNull(i) }) { SegmentRow(seg) }
+        }
+    }
+    editingSegment?.let { seg ->
+        EditSegmentDialog(seg, { editingSegment = null }) { value -> editingSegment = null; onEditSegment(seg, value) }
     }
     editing?.let { sp ->
         SpeakerDialog(sp, names[sp.label].orEmpty(), suggestions.filter { s -> s.isNotBlank() && speakers.none { it.name == s } }.distinct(), { editing = null }) { value ->
@@ -247,6 +276,33 @@ private fun WhoSpoke(speakers: List<SpeakerInfo>, onEdit: (SpeakerInfo) -> Unit)
             }
         }
     }
+
+/** Depois de editar a transcrição: o relatório é o de antes; o botão gera a análise de novo com o texto corrigido. */
+@Composable
+private fun EditedNotice(onReanalyze: () -> Unit) = Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Relatório foi gerado antes desta edição", style = MaterialTheme.typography.titleSmall)
+        TextButton(onReanalyze, Modifier.heightIn(min = 48.dp)) { Text("Gerar análise de novo") }
+    }
+}
+
+/** Corrige o texto de um trecho; o falante e os tempos não mudam. */
+@Composable
+private fun EditSegmentDialog(seg: Segment, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember { mutableStateOf(seg.text) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar texto · ${clock(seg.startMs)}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(seg.speaker, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), label = { Text("Texto do trecho") }, minLines = 2, maxLines = 6)
+            }
+        },
+        confirmButton = { TextButton({ onSave(value) }, Modifier.heightIn(min = 48.dp), enabled = value.isNotBlank() && value.trim() != seg.text) { Text("Salvar") } },
+        dismissButton = { TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Cancelar") } },
+    )
+}
 
 @Composable
 private fun SpeakerDialog(sp: SpeakerInfo, current: String, suggestions: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {

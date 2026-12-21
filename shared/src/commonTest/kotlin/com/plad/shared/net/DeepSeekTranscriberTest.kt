@@ -71,4 +71,25 @@ class DeepSeekTranscriberTest {
         val e = assertFailsWith<TranscriptionException> { tr(client(200), FakeChunker(1000), key = " ").transcribeFile("a", MemStore(), 1) }
         assertTrue("Falta a chave do DeepSeek" in e.message!!); assertFalse(e.retryable)
     }
+
+    @Test fun trimsSilenceAndSkipsFullySilentChunksKeepingTimes() = runTest {
+        val rate = 16_000
+        val speech = ShortArray(rate * 3) { (kotlin.math.sin(2 * Math.PI * 440 * it / rate) * 8000).toInt().toShort() }
+        val quiet = ShortArray(rate * 20)
+        val wavs = listOf(com.plad.shared.audio.SilenceTrimmer.writeWav(speech + quiet + speech, rate), com.plad.shared.audio.SilenceTrimmer.writeWav(quiet, rate))
+        val sizes = mutableListOf<Int>()
+        val ch = object : AudioChunker {
+            override fun durationMs(path: String) = 46_000L
+            override fun chunk(path: String, startMs: Long, lengthMs: Long) = wavs[(startMs / 26_000).toInt()]
+        }
+        val http = HttpClient(MockEngine { req ->
+            sizes += (req.body as io.ktor.http.content.OutgoingContent).contentLength?.toInt() ?: 0
+            respond(ByteReadChannel("""{"text":"fala"}"""), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        val t = DeepSeekTranscriber(http, { "k" }, ch, { 26 }, trim = { com.plad.shared.audio.SilenceOptions(45, 8_000) })
+        val r = t.transcribeFile("a.m4a", MemStore(), Long.MAX_VALUE)!!
+        assertEquals(1, sizes.size)                                   // o pedaço mudo não foi enviado
+        assertTrue(sizes[0] < wavs[0].size / 2)                       // o primeiro saiu bem menor
+        assertEquals(listOf(0L), r.segments.map { it.startMs }); assertEquals(listOf(26_000L), r.segments.map { it.endMs })   // tempos do original
+    }
 }

@@ -60,7 +60,7 @@ class MainActivity : FragmentActivity() {
 
     private suspend fun buildPdf(id: Long, internal: Boolean): File {
         val rec = AppGraph.recordings.get(id)!!
-        val full = AppGraph.recordings.report(id)!!
+        val full = AppGraph.recordings.report(id) ?: throw IllegalStateException("Sem relatório")   // o botão do WhatsApp só existe com relatório; quem chama já trata a falha
         // Versão para participantes nunca leva a análise interna; o PDF interno é o relatório inteiro, ainda sem transcrição.
         val html = reportToHtml(rec, if (internal) full else full.forParticipants(), false, emptyList())
         val dir = File(cacheDir, "export").apply { mkdirs() }       // pasta do FileProvider do compartilhar

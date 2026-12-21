@@ -1,5 +1,7 @@
 package com.plad.shared.net
 
+import com.plad.shared.audio.SilenceOptions
+import com.plad.shared.audio.SilenceTrimmer
 import com.plad.shared.model.Segment
 import com.plad.shared.model.Transcriber
 import com.plad.shared.model.TranscriptResult
@@ -50,6 +52,8 @@ class DeepSeekTranscriber(
     private val chunkSec: () -> Int,
     private val baseUrl: String = "https://api.deepseek.com",
     private val retryDelaysMs: List<Long> = listOf(5_000, 15_000, 45_000),
+    /** Não nulo: silêncio longo é cortado de cada pedaço antes do envio (pedaço todo mudo nem é enviado). */
+    private val trim: () -> SilenceOptions? = { null },
 ) : Transcriber {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -74,7 +78,8 @@ class DeepSeekTranscriber(
                 if (sent > 0 && started.elapsedNow().inWholeMilliseconds >= budgetMs) return null
                 val i = texts.size
                 val start = i * chunkMs
-                texts += send(chunker.chunk(path, start, minOf(chunkMs, duration - start)), key, i + 1, total)
+                val wav = prepare(chunker.chunk(path, start, minOf(chunkMs, duration - start)))
+                texts += if (wav == null) "" else send(wav, key, i + 1, total)   // null = só silêncio: não gasta envio
                 sent++
                 store.save(json.encodeToString(AsrProgress.serializer(), AsrProgress(chunkMs, texts)))
             }
@@ -88,6 +93,21 @@ class DeepSeekTranscriber(
             t.takeIf { it.isNotBlank() }?.let { Segment(0, SPEAKER, i * chunkMs, minOf((i + 1) * chunkMs, duration), it.trim()) }
         }
         return TranscriptResult("", segments)
+    }
+
+    /**
+     * Corta o silêncio longo do pedaço. Os tempos seguem corretos porque cada texto continua preso aos limites do pedaço no
+     * áudio original (o corte é só dentro do pedaço). Formato que não seja o WAV do app: segue como está.
+     */
+    private fun prepare(wav: ByteArray): ByteArray? {
+        val o = trim() ?: return wav
+        val (pcm, rate) = SilenceTrimmer.readWav(wav) ?: return wav
+        val cut = SilenceTrimmer.cut(pcm, rate, o)
+        return when {
+            cut.allSilent -> null
+            cut.removedSamples == 0 -> wav
+            else -> SilenceTrimmer.writeWav(cut.pcm, rate)
+        }
     }
 
     private suspend fun send(wav: ByteArray, key: String, n: Int, total: Int): String {

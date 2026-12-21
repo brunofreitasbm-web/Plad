@@ -7,6 +7,8 @@ import com.plad.app.data.RoomRecordingRepository
 import com.plad.app.settings.DataStoreSettingsStore
 import com.plad.app.work.AudioCleanupWorker
 import com.plad.app.audio.MediaCodecAudioChunker
+import com.plad.shared.audio.SilenceOptions
+import com.plad.shared.settings.AsrSettings
 import com.plad.shared.ai.ClaudeLlm
 import com.plad.shared.ai.DeepSeekLlm
 import com.plad.shared.ai.claudeHttpClient
@@ -29,7 +31,8 @@ class PladApp : Application() {
             { settings.get(ConnectionSettings.deepseekThinking) })
         AppGraph.assemblyTranscriber = AssemblyAiTranscriber(http, { settings.get(ConnectionSettings.assemblyKey) })
         AppGraph.deepSeekTranscriber = DeepSeekTranscriber(http, { settings.get(ConnectionSettings.deepseekKey) }, MediaCodecAudioChunker(),
-            { settings.get(ConnectionSettings.asrChunkSec) })
+            { settings.get(ConnectionSettings.asrChunkSec) },
+            trim = { if (settings.get(AsrSettings.trimSilence)) SilenceOptions(settings.get(AsrSettings.silenceDb), settings.get(AsrSettings.silenceMinSec) * 1000L) else null })
         AudioCleanupWorker.schedule(this)
     }
 }

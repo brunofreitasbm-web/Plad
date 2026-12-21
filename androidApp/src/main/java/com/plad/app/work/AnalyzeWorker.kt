@@ -8,6 +8,7 @@ import com.plad.shared.ai.ReportBuilder
 import com.plad.shared.model.Recording
 import com.plad.shared.model.RecordingRepository
 import com.plad.shared.model.Status
+import com.plad.shared.settings.AnalysisSettings
 import com.plad.shared.settings.KnowledgeSettings
 import kotlinx.coroutines.CancellationException
 
@@ -16,7 +17,11 @@ class AnalyzeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result {
         val repo = AppGraph.recordings
         val rec = repo.get(inputData.getLong("recordingId", -1)) ?: return Result.failure()
+        // Cadeia automática com a análise desligada: fica só a transcrição (READY, sem relatório). O pedido manual ("Gerar análise") sempre analisa.
+        val manual = inputData.getBoolean("manual", false)
+        if (!shouldAnalyze(AppGraph.settings, manual)) { finishWithoutReport(repo, rec); return Result.success() }
         try {
+            if (manual) repo.update((repo.get(rec.id) ?: rec).copy(status = Status.ANALYZING, error = null))
             val glossary = AppGraph.glossary.forContext(rec.client, null, AppGraph.settings.get(KnowledgeSettings.termsSent))
             val report = ReportBuilder(AppGraph.llm, AppGraph.settings).build(rec, repo.segments(rec.id), glossary)
             repo.saveReport(rec.id, report)
@@ -39,3 +44,12 @@ internal suspend fun finishAnalysis(repo: RecordingRepository, read: Recording, 
     val title = if (cur.title == read.title) reportTitle.ifBlank { cur.title } else cur.title   // renomeou no meio: vale o nome do usuário
     repo.update(cur.copy(title = title, status = Status.READY, readyAt = System.currentTimeMillis(), error = null))
 }
+
+/** Análise automática desligada: a gravação fica pronta só com a transcrição, sem chamar o LLM. */
+internal suspend fun finishWithoutReport(repo: RecordingRepository, read: Recording) {
+    val cur = repo.get(read.id) ?: return
+    repo.update(cur.copy(status = Status.READY, readyAt = System.currentTimeMillis(), error = null))
+}
+
+/** Pedido manual sempre analisa; na cadeia automática vale o ajuste "Analisar automaticamente". */
+internal fun shouldAnalyze(settings: com.plad.shared.settings.SettingsStore, manual: Boolean) = manual || settings.get(AnalysisSettings.autoAnalyze)
