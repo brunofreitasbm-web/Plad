@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plad - Política de Privacidade</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 680px; margin: 0 auto; padding: 32px 20px; line-height: 1.6; color: #1d1d1f; }
+  a { color: #0b57d0; }
+  footer { margin-top: 48px; font-size: 14px; color: #666; }
+</style>
+</head>
+<body>
+<h1>Política de Privacidade do Plad</h1>
+<p>Última atualização: 21 de dezembro de 2026.</p>
+
+<p>O Plad é um app Android de uso pessoal que grava conversas, transcreve o áudio e gera relatórios. Não existe servidor próprio do Plad: tudo roda no seu celular, e os dados só saem dele para os serviços que você mesmo configura.</p>
+
+<h2>O que fica no seu celular</h2>
+<ul>
+  <li>O áudio das gravações, apagado depois que o relatório fica pronto, no prazo que você escolhe nos ajustes (ou nunca, se preferir).</li>
+  <li>A transcrição e os relatórios, que você pode apagar quando quiser.</li>
+  <li>As chaves dos serviços que você conecta, guardadas com criptografia.</li>
+</ul>
+
+<h2>Para onde os dados vão</h2>
+<ul>
+  <li><strong>Transcrição:</strong> o áudio é enviado ao serviço de voz para texto que você escolher (AssemblyAI ou DeepSeek), usando a sua própria chave. Com o AssemblyAI, o Plad pode pedir que a cópia do áudio e do texto seja apagada assim que a transcrição chega.</li>
+  <li><strong>Análise:</strong> o texto da conversa é enviado ao serviço de IA que você escolher (Claude, da Anthropic, ou DeepSeek) para gerar o relatório.</li>
+  <li><strong>Google Drive (opcional):</strong> se você ligar o envio, o relatório é salvo como Google Doc numa pasta "Plad" no seu próprio Drive.</li>
+</ul>
+<p>Cada um desses serviços tem a sua própria política de privacidade, que vale para o que é enviado a ele.</p>
+
+<h2>Uso dos dados do Google</h2>
+<p>O Plad pede apenas a permissão <code>https://www.googleapis.com/auth/drive.file</code>, que dá acesso somente aos arquivos criados pelo próprio app. Ele usa essa permissão só para criar a pasta do Plad e criar ou atualizar os relatórios nela. O Plad não lê outros arquivos do seu Drive, não vende nem compartilha esses dados e não os usa para publicidade.</p>
+<p>O uso e a transferência de informações recebidas das APIs do Google seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de uso limitado.</p>
+
+<h2>O que o Plad não faz</h2>
+<ul>
+  <li>Não tem anúncios nem ferramentas de rastreamento ou análise de uso.</li>
+  <li>Não envia dados a nenhum servidor do desenvolvedor.</li>
+</ul>
+
+<h2>Como desconectar</h2>
+<p>Você pode desligar o envio ao Drive nos ajustes do Plad e remover o acesso a qualquer momento em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Os arquivos já criados continuam no seu Drive até você apagá-los.</p>
+
+<h2>Contato</h2>
+<p>Dúvidas sobre esta política: abra uma issue no <a href="https://github.com/brunofreitasbm-web/Plad">repositório do Plad no GitHub</a>.</p>
+
+<footer><p><a href="index.html">Voltar para a página inicial</a></p></footer>
+</body>
+</html>
