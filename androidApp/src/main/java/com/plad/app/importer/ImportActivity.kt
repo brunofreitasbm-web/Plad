@@ -39,7 +39,10 @@ object AudioImporter {
     }
 }
 
-/** Recebe "Compartilhar > Plad" de qualquer app de áudio; sem áudio na intent (aberta pela tela de Ajustes ou Início), abre o seletor de arquivos. */
+/**
+ * Recebe "Compartilhar > Plad" de qualquer app: áudio (arquivo) ou transcrição em texto (texto compartilhado, .txt, .md, .srt, .vtt).
+ * Sem nada na intent (aberta pela tela de Ajustes ou Início), abre o seletor de arquivos de áudio.
+ */
 class ImportActivity : ComponentActivity() {
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) start(uri) else finish() }
 
@@ -47,7 +50,26 @@ class ImportActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         val shared = if (intent.action == Intent.ACTION_SEND) intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) else null
-        if (shared != null) start(shared) else picker.launch(arrayOf("audio/*"))
+        val sharedText = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+        when {
+            shared != null && isText(intent.type) -> startText { TextImporter.importUri(applicationContext, shared) }
+            shared != null -> start(shared)
+            !sharedText.isNullOrBlank() -> startText { TextImporter.import(sharedText, intent.getStringExtra(Intent.EXTRA_SUBJECT)) { ProcessingQueue.enqueueFromTranscript(applicationContext, it) } }
+            else -> picker.launch(arrayOf("audio/*"))
+        }
+    }
+
+    private fun isText(type: String?) = type != null && (type.startsWith("text/") || type == "application/x-subrip")
+
+    /** Importa texto fora da tela (escopo do processo, como o áudio) e avisa o resultado. */
+    private fun startText(block: suspend () -> Long) {
+        val app = applicationContext
+        Toast.makeText(app, "Importando o texto...", Toast.LENGTH_SHORT).show()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            val msg = runCatching { block() }.fold({ "Texto importado. Vou analisar assim que houver internet." }, { it.message ?: "Não consegui importar o texto." })
+            launch(Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_LONG).show() }
+        }
+        setResult(Activity.RESULT_OK); finish()
     }
 
     private fun start(uri: Uri) {

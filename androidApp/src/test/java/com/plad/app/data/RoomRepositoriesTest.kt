@@ -41,6 +41,19 @@ class RoomRepositoriesTest {
         assertTrue(rec.search("???").isEmpty())
     }
 
+    @Test fun editingASegmentKeepsSearchCoherent() = runBlocking {
+        val id = rec.insert(Recording(startedAt = 1, source = "import-text"))
+        val a = Segment(0, "Ana", 1000, 2000, "falamos da propsta nova")
+        rec.saveSegments(id, listOf(a, Segment(0, "Beto", 3000, 4000, "combinado")))
+        assertTrue(rec.search("proposta").isEmpty())
+        assertTrue(com.plad.shared.model.TranscriptEdit.save(rec, id, a.copy(recordingId = id), "falamos da proposta nova"))
+        val hit = rec.search("proposta").single()
+        assertEquals(1000L, hit.startMs)
+        assertTrue(rec.search("propsta").isEmpty())
+        assertEquals(listOf("Ana", "Beto"), rec.segments(id).map { it.speaker })
+        assertEquals(listOf(1000L, 3000L), rec.segments(id).map { it.startMs })
+    }
+
     @Test fun recordingReportAndHighlightRoundTrip() = runBlocking {
         val id = rec.insert(Recording(startedAt = 5, title = "Reunião"))
         rec.update(rec.get(id)!!.copy(status = Status.READY, readyAt = 9, keepAudio = true))

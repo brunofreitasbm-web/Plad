@@ -32,6 +32,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <!-- transcrição em texto vinda de outro app (Wispr Flow, notas, legendas) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/vtt" />
+                <data android:mimeType="application/x-subrip" />
+            </intent-filter>
         </activity>
         <!-- Task 4: PDF do relatório anexado ao WhatsApp -->
         <provider android:name="com.plad.app.export.ShareFileProvider" android:authorities="${applicationId}.share"

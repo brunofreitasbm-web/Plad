@@ -209,4 +209,27 @@ class WorkLogicTest {
         assertEquals("import", r.source); assertEquals(Status.RECORDED, r.status); assertEquals("reuniao", r.title); assertEquals(id, queued)
         assertEquals(5, File(r.audioPath!!).length()); assertTrue(r.audioPath!!.endsWith(".mp3"))
     }
+
+    @Test fun textImportCreatesRecordingWithoutAudioAndQueuesOnlyLaterSteps() = runBlocking {
+        var queued = -1L
+        val id = com.plad.app.importer.TextImporter.import("[00:00:05] Ana: Bom dia, vamos começar.\n[00:00:20] Beto: Bom dia!", "Reunião do Wispr", rec, settings, now = 42) { queued = it }
+        val r = rec.get(id)!!
+        assertEquals("import-text", r.source); assertEquals(Status.LEARNING, r.status); assertEquals("Reunião do Wispr", r.title)
+        assertEquals(null, r.audioPath); assertEquals(id, queued); assertTrue(r.durationMs >= 20_000)
+        assertEquals(listOf("Ana", "Beto"), rec.segments(id).map { it.speaker })
+        assertEquals(listOf(id), rec.search("começar").map { it.recordingId })
+        // falantes com nome próprio entram no cartão "Quem falou"
+        assertTrue(com.plad.shared.model.SpeakerNames.canName(rec.segments(id)))
+    }
+
+    @Test fun textImportWithoutUsableTextFails() = runBlocking {
+        val e = assertFailsWith<IllegalArgumentException> { com.plad.app.importer.TextImporter.import("  \n ", null, rec, settings) { error("não enfileira") } }
+        assertTrue(e.message!!.contains("texto"))
+        assertEquals(0, db.query("SELECT COUNT(*) FROM RecordingEntity", null).use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    @Test fun textImportTitleFallsBackToFirstWords() = runBlocking {
+        val id = com.plad.app.importer.TextImporter.import("Ideia solta sobre o lançamento do produto no próximo mês.", null, rec, settings) {}
+        assertEquals("Ideia solta sobre o lançamento do", rec.get(id)!!.title)
+    }
 }

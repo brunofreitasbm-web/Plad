@@ -50,6 +50,27 @@ object ProcessingQueue {
             .enqueue()
     }
 
+    /** Texto importado: a transcrição já existe, então só aprender -> analisar -> Drive. Mesmo nome de trabalho da cadeia completa (cancel vale para as duas). */
+    fun enqueueFromTranscript(ctx: Context, recordingId: Long) {
+        val data = workDataOf("recordingId" to recordingId)
+        val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        fun step(w: Class<out ListenableWorker>) = OneTimeWorkRequest.Builder(w)
+            .setInputData(data).setConstraints(net).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(ctx).beginUniqueWork("plad-process-$recordingId", ExistingWorkPolicy.KEEP, step(KnowledgeWorker::class.java))
+            .then(step(AnalyzeWorker::class.java)).then(step(DriveSyncWorker::class.java))
+            .enqueue()
+    }
+
+    /** Gera a análise de novo (por exemplo depois de editar a transcrição) e atualiza o Drive. Um pedido novo substitui o anterior. */
+    fun enqueueAnalysis(ctx: Context, recordingId: Long) {
+        val data = workDataOf("recordingId" to recordingId)
+        val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        fun step(w: Class<out ListenableWorker>) = OneTimeWorkRequest.Builder(w)
+            .setInputData(data).setConstraints(net).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(ctx).beginUniqueWork("plad-analyze-$recordingId", ExistingWorkPolicy.REPLACE, step(AnalyzeWorker::class.java))
+            .then(step(DriveSyncWorker::class.java)).enqueue()
+    }
+
     /** Cancela a cadeia da gravação (ao apagá-la), para nenhuma etapa rodar sobre uma gravação que não existe mais. */
-    fun cancel(ctx: Context, recordingId: Long) { WorkManager.getInstance(ctx).cancelUniqueWork("plad-process-$recordingId") }
+    fun cancel(ctx: Context, recordingId: Long) { WorkManager.getInstance(ctx).cancelUniqueWork("plad-process-$recordingId"); WorkManager.getInstance(ctx).cancelUniqueWork("plad-analyze-$recordingId") }
 }

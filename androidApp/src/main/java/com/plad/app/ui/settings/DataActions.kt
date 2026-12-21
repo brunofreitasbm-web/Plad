@@ -24,6 +24,7 @@ fun ColumnScope.DataActions() {
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf("") }
     var driveOn by remember { mutableStateOf(DriveClient.connected(ctx)) }
+    var importText by remember { mutableStateOf(false) }
     fun backup() = BackupZip(AppGraph.recordings, AppGraph.glossary, AppGraph.settings)
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -60,6 +61,8 @@ fun ColumnScope.DataActions() {
         }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (driveOn) "Desconectar o Google Drive" else "Conectar o Google Drive") }
         OutlinedButton({ export.launch("plad-backup.zip") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Salvar um backup") }
         OutlinedButton({ import.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Restaurar um backup") }
+        OutlinedButton({ importText = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Importar texto (transcrição de outro app)") }
+        if (importText) ImportTextDialog({ importText = false }) { msg = it }
         if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -130,7 +130,8 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                     val scope = rememberCoroutineScope()
                     val r = rec ?: return@composable
                     val report by produceState<Report?>(null, r.status) { value = g.recordings.report(id) }
-                    val segments by produceState(emptyList<Segment>(), id) { value = g.recordings.segments(id) }
+                    var segVersion by remember { mutableIntStateOf(0) }   // sobe a cada edição, para reler os trechos
+                    val segments by produceState(emptyList<Segment>(), id, segVersion) { value = g.recordings.segments(id) }
                     val chat = remember { ChatService(g.llm, g.recordings, g.glossary) }
                     ReportScreen(
                         r, report, segments, g.settings.get(AnalysisSettings.itemsPerBlock),
@@ -151,6 +152,8 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
                         dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
                         speakerPrompt = g.settings.get(AppearanceSettings.speakerPrompt),
                         onSaveSpeakerNames = { names -> scope.launch { SpeakerNames.save(g.recordings, id, names) { ProcessingQueue.enqueueDriveSync(ctx, it) } } },
+                        onEditSegment = { orig, text -> scope.launch { if (TranscriptEdit.save(g.recordings, id, orig, text)) segVersion++ } },
+                        onReanalyze = { scope.launch { g.recordings.get(id)?.let { g.recordings.update(it.copy(status = Status.ANALYZING, error = null)) }; ProcessingQueue.enqueueAnalysis(ctx, id) } },
                     )
                 }
                 composable("settings") { SettingsScreen(g.settings, { nav.popBackStack() }, glossary = g.glossary, extra = { DataActions() }) }
