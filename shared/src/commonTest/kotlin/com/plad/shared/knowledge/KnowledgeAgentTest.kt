@@ -34,6 +34,14 @@ class KnowledgeAgentTest {
         assertTrue("O CPL subiu" in out2[0].text)
     }
 
+    @Test fun contextStaysTheSameAfterCorrection() = runTest {
+        g.upsert(GlossaryEntry(term = "CPL", status = TermStatus.CONFIRMED))
+        val llm = FakeToolLlm(listOf(toolUse("corrigir_transcricao", "trecho" to "cê pê éle", "termo" to "CPL"), done))
+        val out = KnowledgeAgent(llm, g, st).learn(rec, segs)
+        assertTrue("O CPL subiu" in out[0].text)
+        assertEquals(2, llm.contexts.size); assertEquals(1, llm.contexts.toSet().size)
+    }
+
     @Test fun learnedVariantIsAppliedInNextRecordingWithoutModel() = runTest {
         g.upsert(GlossaryEntry(term = "CPL", status = TermStatus.CONFIRMED, variants = listOf("cê pê éle")))
         assertTrue("O CPL subiu" in run(s = segs)[0].text)

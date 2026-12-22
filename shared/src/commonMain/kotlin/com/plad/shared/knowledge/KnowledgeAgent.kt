@@ -18,8 +18,10 @@ class KnowledgeAgent(private val llm: Llm, private val glossary: GlossaryReposit
             put("role", "user")
             put("content", "Aprenda o vocabulário desta conversa: liste os candidatos, consulte o glossário, registre os termos novos e corrija grafias erradas de termos confirmados. Quando terminar, responda só \"pronto\".")
         })
+        // Fixo durante o laço: a API recusa (400) blocos de raciocínio devolvidos depois de uma edição no histórico, e o cache se perderia.
+        val context = transcriptContext(rec, tools.segments)
         repeat(settings.get(K.maxSteps)) {
-            val turn = tl.chat(SYSTEM, messages, GlossaryTools.definitions, transcriptContext(rec, tools.segments))
+            val turn = tl.chat(SYSTEM, messages, GlossaryTools.definitions, context)
             messages += buildJsonObject { put("role", "assistant"); put("content", turn.content) }
             val calls = turn.toolCalls
             if (calls.isEmpty()) return tools.segments

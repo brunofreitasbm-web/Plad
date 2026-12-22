@@ -21,6 +21,7 @@ class PladApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val settings = DataStoreSettingsStore(this)
+        ConnectionSettings.upgradeClaudeModel(settings)
         val db = PladDatabase.get(this)
         val http = claudeHttpClient()   // prazos longos: relatórios e envios de áudio de 1h30 levam minutos
         AppGraph.settings = settings

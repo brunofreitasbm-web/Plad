@@ -14,7 +14,7 @@ class ClaudeLlmTest {
 
     @Test fun sendsCachedContextAndReadsText() = runTest {
         val seen = mutableListOf<io.ktor.client.request.HttpRequestData>()
-        val llm = ClaudeLlm(client(HttpStatusCode.OK, """{"content":[{"type":"text","text":"oi"}],"stop_reason":"end_turn"}""", seen), { "k" }, { "claude-opus-5-5" })
+        val llm = ClaudeLlm(client(HttpStatusCode.OK, """{"content":[{"type":"text","text":"oi"}],"stop_reason":"end_turn"}""", seen), { "k" }, { "claude-opus-5-6" })
         assertEquals("oi", llm.complete("sys", "pergunta", "TRANSCRICAO"))
         val req = seen.single()
         assertEquals("k", req.headers["x-api-key"])
@@ -23,7 +23,7 @@ class ClaudeLlmTest {
         val blocks = body["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray
         assertEquals("TRANSCRICAO", blocks[0].jsonObject["text"]!!.jsonPrimitive.content)
         assertEquals("ephemeral", blocks[0].jsonObject["cache_control"]!!.jsonObject["type"]!!.jsonPrimitive.content)
-        assertEquals("claude-opus-5-5", body["model"]!!.jsonPrimitive.content)
+        assertEquals("claude-opus-5-6", body["model"]!!.jsonPrimitive.content)
     }
 
     @Test fun emptyKeyIsClearError() = runTest {
