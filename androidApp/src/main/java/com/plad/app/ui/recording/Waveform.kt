@@ -3,8 +3,7 @@ package com.plad.app.ui.recording
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -14,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.plad.app.ui.theme.LocalBrand
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -40,27 +40,34 @@ fun animationsRemoved(): Boolean {
 
 /**
  * Ondas rolando da direita para a esquerda. Decorativa (sem semântica). Silêncio = linha baixa; pausa = apagada; silenciado = cor de erro.
+ * Cada aumento de [marks] solta um marco que rola junto com as barras.
  * Sem animações, mostra só um medidor estático do nível atual (sem rolagem).
  */
 @Composable
-fun Waveform(level: StateFlow<Float>, paused: Boolean, silenced: Boolean, modifier: Modifier = Modifier, reduceMotion: Boolean = animationsRemoved()) {
+fun Waveform(
+    level: StateFlow<Float>, paused: Boolean, silenced: Boolean, modifier: Modifier = Modifier, reduceMotion: Boolean = animationsRemoved(),
+    color: Color = LocalBrand.current.on, alert: Color = LocalBrand.current.action, marks: Int = 0,
+) {
     val buffer = remember { LevelBuffer() }
+    val pins = remember { LevelBuffer() }
+    val total by rememberUpdatedState(marks)
+    var pinned by remember { mutableIntStateOf(marks) }
     var frame by remember { mutableIntStateOf(0) }   // lido só ao desenhar: não recompõe a tela inteira
     var current by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(paused, silenced, reduceMotion) {
-        if (paused || silenced) { buffer.clear(); current = 0f; frame++; return@LaunchedEffect }
+        if (paused || silenced) { buffer.clear(); pins.clear(); pinned = total; current = 0f; frame++; return@LaunchedEffect }
         while (true) {
             val v = level.value
-            if (reduceMotion) current = v else buffer.push(v)
+            if (reduceMotion) current = v else { buffer.push(v); pins.push(if (total > pinned) 1f else 0f); pinned = total }
             frame++
             delay(if (reduceMotion) 250L else WaveformDefaults.STEP_MS)
         }
     }
-    val base = if (silenced) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val color = if (paused) base.copy(alpha = 0.25f) else base
-    Canvas(modifier.fillMaxWidth().height(56.dp).clearAndSetSemantics { }) {
+    val base = if (silenced) alert else color
+    val ink = if (paused) base.copy(alpha = 0.25f) else base
+    Canvas(modifier.fillMaxWidth().heightIn(min = 56.dp).clearAndSetSemantics { }) {
         frame.let { }   // assina o redesenho
-        if (reduceMotion) drawMeter(current, color) else drawBars(buffer.ordered(), color)
+        if (reduceMotion) drawMeter(current, ink) else { drawBars(buffer.ordered(), ink); drawPins(pins.ordered(), alert) }
     }
 }
 
@@ -72,6 +79,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBars(levels: Fl
     for (i in 0 until n) {
         val h = minH + (size.height - minH) * levels[i]
         drawRoundRect(color, Offset(i * slot + (slot - barW) / 2, (size.height - h) / 2), Size(barW, h), CornerRadius(barW / 2))
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPins(pins: FloatArray, color: Color) {
+    val slot = size.width / pins.size
+    val r = 5.dp.toPx()
+    pins.forEachIndexed { i, p ->
+        if (p == 0f) return@forEachIndexed
+        val x = i * slot + slot / 2
+        drawLine(color, Offset(x, r), Offset(x, size.height), 2.dp.toPx())
+        drawCircle(color, r, Offset(x, r))
     }
 }
 

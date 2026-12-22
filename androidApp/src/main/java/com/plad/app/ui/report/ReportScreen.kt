@@ -1,6 +1,15 @@
 package com.plad.app.ui.report
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
@@ -21,6 +30,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.plad.app.ui.*
+import com.plad.app.ui.theme.LocalBrand
 import com.plad.app.ui.theme.OnWhatsAppGreen
 import com.plad.app.ui.theme.WhatsAppGreen
 import com.plad.shared.model.*
@@ -64,24 +74,25 @@ fun ReportScreen(
     var edited by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(recordingTitle(rec), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
+            ReportHeader(
+                recordingTitle(rec), remember(rawSegments, rec.durationMs) { speechLevels(rawSegments, rec.durationMs) },
+                remember(rawReport) { rawReport?.let(::keyMinutes).orEmpty() }, rec.durationMs, onBack,
             )
         },
         bottomBar = {
-            if (report != null) Surface(tonalElevation = 3.dp) {
+            if (report != null) Surface {
                 Button(
                     { sharing = true },
-                    Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 56.dp).navigationBarsPadding(),
+                    Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 60.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnWhatsAppGreen),
                 ) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Enviar no WhatsApp", style = MaterialTheme.typography.titleMedium) }
             }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (rec.audioPath != null && rec.audioDeletedAt == null) KeepAudioRow(rec.keepAudio, onKeepAudio)
+            val keepAudio: (@Composable () -> Unit)? = if (rec.audioPath != null && rec.audioDeletedAt == null) ({ KeepAudioRow(rec.keepAudio, onKeepAudio) }) else null
             if (report == null) {
+                keepAudio?.invoke()
                 if (rec.status == Status.ERROR) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Não consegui terminar esta gravação. Seu áudio está guardado, é só tentar de novo.", style = MaterialTheme.typography.bodyLarge)
@@ -104,12 +115,10 @@ fun ReportScreen(
                 } else Text(statusLabel(rec.status), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
-            ScrollableTabRow(tab, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
-                tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, Modifier.heightIn(min = 48.dp), text = { Text(t) }) }
-            }
+            TabPills(tab) { tab = it }
             if (!askDismissed && tab != 4 && SpeakerNames.shouldAsk(rec, rawSegments, speakerPrompt, now)) SpeakerAsk({ tab = 4 }, { askDismissed = true })
             when (tab) {
-                0 -> AnalysisTab(report.analise, itemsPerBlock) { snippetOf = it }
+                0 -> AnalysisTab(report.analise, itemsPerBlock, keepAudio) { snippetOf = it }
                 1 -> MinutesTab(report, itemsPerBlock) { snippetOf = it }
                 2 -> if (report.mapaMarkdown.isBlank()) Text("Não há mapa para esta conversa.", Modifier.padding(24.dp)) else MindMap(report.mapaMarkdown, dark, Modifier.fillMaxSize())
                 3 -> ChatTab(ask)
@@ -124,9 +133,48 @@ fun ReportScreen(
     if (sharing) WhatsAppSheet(buildMessage, startInternal, startAttachPdf, { sharing = false }) { text, internal, pdf -> sharing = false; onShareWhatsApp(text, internal, pdf) }
 }
 
+/** Topo em cor cheia: título e o desenho da conversa, com um marco em cada minuto citado pela análise. */
+@Composable
+private fun ReportHeader(title: String, wave: List<Float>, minutes: List<Int>, durationMs: Long, onBack: () -> Unit) {
+    val brand = LocalBrand.current
+    val pins = pinPositions(minutes, durationMs)
+    Surface(color = brand.surface, contentColor = brand.on, shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 8.dp, top = 6.dp, end = 20.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (wave.isNotEmpty()) Column(Modifier.padding(start = 12.dp, top = 6.dp)) {
+                SpeechWave(wave, brand.wave, Modifier.fillMaxWidth().height(54.dp), pins, brand.action)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    val style = MaterialTheme.typography.bodySmall
+                    Text(clock(0), style = style, color = brand.onSoft)
+                    if (pins.isNotEmpty()) Text(if (pins.size == 1) "1 momento importante" else "${pins.size} momentos importantes", style = style, color = brand.onSoft)
+                    Text(clock(durationMs), style = style, color = brand.onSoft)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabPills(selected: Int, onSelect: (Int) -> Unit) = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+) {
+    val scheme = MaterialTheme.colorScheme
+    tabs.forEachIndexed { i, t ->
+        val on = i == selected
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) scheme.onSurface else Color.Transparent)
+                .selectable(on, role = Role.Tab) { onSelect(i) }.padding(horizontal = if (on) 16.dp else 11.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(t, style = MaterialTheme.typography.labelLarge, color = if (on) scheme.surface else scheme.onSurfaceVariant) }
+    }
+}
+
 @Composable
 private fun KeepAudioRow(keep: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(keep, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp),
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(keep, role = Role.Switch, onValueChange = onChange).padding(horizontal = 20.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
@@ -136,24 +184,32 @@ private fun KeepAudioRow(keep: Boolean, onChange: (Boolean) -> Unit) = Row(
     Switch(keep, null)
 }
 
+private val chances = listOf("baixa" to "Baixa", "media" to "Média", "alta" to "Alta")
+
 @Composable
-private fun AnalysisTab(a: Analysis, limit: Int, onItem: (Item) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    item { Text("Tudo pronto. Sua análise está aqui.", style = MaterialTheme.typography.titleMedium) }
+private fun AnalysisTab(a: Analysis, limit: Int, keepAudio: (@Composable () -> Unit)?, onItem: (Item) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     a.chanceFechar?.let { c -> item {
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Chance de fechar: ${mapOf("baixa" to "baixa", "media" to "média", "alta" to "alta")[c] ?: c}", style = MaterialTheme.typography.titleSmall)
-                a.justificativaChance?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        val level = chances.indexOfFirst { it.first == c }
+        val scheme = MaterialTheme.colorScheme
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().background(scheme.primaryContainer, MaterialTheme.shapes.large).padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Chance de fechar", style = MaterialTheme.typography.titleSmall, color = scheme.primary)
+                Text(chances.getOrNull(level)?.second ?: c, style = MaterialTheme.typography.titleLarge, color = scheme.onPrimaryContainer)
             }
+            if (level >= 0) Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                chances.indices.forEach { Box(Modifier.weight(1f).height(10.dp).background(if (it <= level) scheme.primary else scheme.primary.copy(alpha = 0.22f), CircleShape)) }
+            }
+            a.justificativaChance?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onPrimaryContainer) }
         }
     } }
     val blocks = listOf("Insights e oportunidades" to a.insights, "Riscos e objeções" to a.riscos, "Compromissos e pendências" to a.pendencias, "Recomendações da IA" to a.recomendacoes)
     blocks.filter { it.second.isNotEmpty() }.forEach { (title, list) -> item(key = title) { ItemBlock(title, list, limit, onItem) } }
-    if (blocks.all { it.second.isEmpty() }) item { Text("Não houve fala suficiente para analisar.", style = MaterialTheme.typography.bodyLarge) }
+    if (blocks.all { it.second.isEmpty() }) item { Text("Não houve fala suficiente para analisar.", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyLarge) }
+    if (keepAudio != null) item(key = "manter-audio") { keepAudio() }
 }
 
 @Composable
-private fun MinutesTab(r: Report, limit: Int, onItem: (Item) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun MinutesTab(r: Report, limit: Int, onItem: (Item) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     if (r.resumo.isNotBlank()) item { TextBlock("Resumo", r.resumo) }
     if (r.tarefas.isNotEmpty()) item { ItemBlock("Tarefas", r.tarefas, limit, onItem) }
     if (r.ata.participantes.isNotEmpty()) item { TextBlock("Participantes", r.ata.participantes.joinToString(", ")) }
@@ -163,35 +219,35 @@ private fun MinutesTab(r: Report, limit: Int, onItem: (Item) -> Unit) = LazyColu
 }
 
 @Composable
-private fun TextBlock(title: String, body: String) = Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodyLarge)
-    }
+private fun TextBlock(title: String, body: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    Text(body, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** Um assunto por cartão, no máximo [limit] itens à vista; o resto em "Ver mais". */
+/** Um assunto por bloco, no máximo [limit] itens à vista; o resto em "Ver mais". */
 @Composable
 fun ItemBlock(title: String, items: List<Item>, limit: Int, onItem: (Item) -> Unit) {
     var all by remember { mutableStateOf(false) }
     val shown = if (all) items else items.take(limit)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            shown.forEach { ItemRow(it, onItem) }
-            if (items.size > limit) TextButton({ all = !all }, Modifier.heightIn(min = 48.dp)) { Text(if (all) "Ver menos" else "Ver mais (${items.size - limit})") }
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, Modifier.padding(horizontal = 20.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        shown.forEachIndexed { i, it ->
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+            ItemRow(it, onItem)
         }
+        if (items.size > limit) TextButton({ all = !all }, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) { Text(if (all) "Ver menos" else "Ver mais (${items.size - limit})") }
     }
 }
 
 @Composable
 private fun ItemRow(item: Item, onItem: (Item) -> Unit) {
-    val who = listOfNotNull(item.minuto?.let { "min $it" }, item.falante).joinToString(" · ")
+    val who = listOfNotNull(item.minuto?.let { "min $it" }, item.falante).joinToString(", ")
     val owner = listOfNotNull(item.responsavel, item.prazo?.let { "até $it" }).joinToString(" ")
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (item.minuto != null) Modifier.clickable(onClickLabel = "Ver o trecho da conversa") { onItem(item) } else Modifier)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(item.texto, style = MaterialTheme.typography.bodyLarge)
         if (owner.isNotBlank()) Text(owner, style = MaterialTheme.typography.bodyMedium)

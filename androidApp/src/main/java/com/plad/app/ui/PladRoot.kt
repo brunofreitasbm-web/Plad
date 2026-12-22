@@ -2,6 +2,7 @@ package com.plad.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.plad.app.AppGraph
@@ -40,6 +43,7 @@ import com.plad.app.ui.recording.RecordingScreen
 import com.plad.app.ui.report.ReportScreen
 import com.plad.app.ui.settings.DataActions
 import com.plad.app.ui.settings.SettingsScreen
+import com.plad.app.ui.theme.LocalBrand
 import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
@@ -60,6 +64,18 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
     PladTheme(g.settings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val nav = rememberNavController()
+            // Ícones da barra de status e de navegação: contrastam com a cor da paleta onde ela encosta na borda, senão com o fundo.
+            val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+            val lightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
+            val lightBrand = LocalBrand.current.surface.luminance() > 0.5f
+            val activity = LocalActivity.current
+            LaunchedEffect(route, lightBg, lightBrand) {
+                val w = activity?.window ?: return@LaunchedEffect
+                WindowCompat.getInsetsController(w, w.decorView).run {
+                    isAppearanceLightStatusBars = if (route == "recording" || route.startsWith("report")) lightBrand else lightBg
+                    isAppearanceLightNavigationBars = if (route == "recording" || route == "home") lightBrand else lightBg
+                }
+            }
             NavHost(nav, "home") {
                 composable("home") {
                     val recs by g.recordings.observeAll().collectAsState(emptyList())

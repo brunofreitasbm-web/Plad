@@ -2,11 +2,20 @@
 
 Método: antes de cada tela, as nove perguntas da skill `ux-laws` (modo projeto). Depois de cada tela, revisão da `design-laws` (modos review e ship) e checagem de acessibilidade (WCAG 2.2 AA, alvos de 48 dp, contraste, descrição de conteúdo, fonte grande). Achados e correções ficam no fim de cada seção.
 
+## Visual "Onda"
+
+Escolhido entre seis propostas. A onda de áudio é a marca do app; a cor cheia fica no que importa (a conversa pronta mais recente, a gravação, o topo do relatório) e a cor de ação só em gravar, parar e marcar.
+
+- Letra: Figtree, embutida no app (licença OFL em `assets/licenses`).
+- Quatro paletas em Ajustes > Aparência > Cores do app: Névoa (padrão), Papel, Sálvia e Grafite, todas discretas, cada uma com versão clara e escura. O tema segue o sistema por padrão. `OndaTest` cobra contraste de 4,5:1 nos textos e 3:1 nos gráficos das oito combinações.
+- A onda do cartão principal e do relatório é real: quantas palavras foram ditas em cada fatia do tempo. Os marcos são os minutos citados pela análise. A onda da barra de gravar é só desenho.
+- "Manter este áudio" foi para o fim da aba Análise; a busca abre pelo ícone de lupa.
+
 ## Tela 1: Início
 
 **Trabalho da tela:** quem abre o app quer iniciar uma gravação agora ou achar o que já foi dito.
 
-1. Uma coisa: o botão de gravar (72 dp, embaixo no centro, única cor de destaque) (Von Restorff, Fitts).
+1. Uma coisa: o botão de gravar (88 dp, embaixo no centro, na cor de ação da paleta) (Von Restorff, Fitts).
 2. Quantas escolhas: gravar, buscar, abrir uma gravação; Ajustes é um ícone discreto no topo. O resto não aparece (Hick, Pareto).
 3. Convenção: lista de cartões, busca no topo, engrenagem de ajustes no canto, botão principal embaixo (Jakob).
 4. Na cabeça do usuário: nada. Cada linha traz o insight principal, riscos e pendências, então ele não precisa abrir para lembrar (Working Memory).
@@ -36,13 +45,13 @@ Método: antes de cada tela, as nove perguntas da skill `ux-laws` (modo projeto)
 
 1. Uma coisa: a aba Análise primeiro e o botão verde fixo "Enviar no WhatsApp".
 2. Escolhas: cinco abas, quatro blocos por aba, no máximo 5 itens por bloco, o resto em "Ver mais" (Miller, Chunking, Hick).
-3. Convenção: abas Material no topo, cartões, botão fixo embaixo (Jakob).
+3. Convenção: abas no topo, blocos com título, botão fixo embaixo (Jakob).
 4. Memória: cada item cita minuto e falante; tocar abre o trecho, então não é preciso lembrar o contexto.
 5. Ordem: insights primeiro, recomendações por último nos blocos; Análise primeiro nas abas; Texto bruto por último, só como fonte.
-6. Agrupamento: um cartão por assunto (Common Region); o botão de enviar fica junto do relatório.
+6. Agrupamento: um bloco com título por assunto, itens separados por linha; o botão de enviar fica junto do relatório.
 7. Complexidade absorvida: a mensagem do WhatsApp já vem pronta; o usuário só confere (Tesler).
 8. Resposta rápida: a prévia abre na hora (sem chamada de IA); chat mostra "Pensando…".
-9. Final: "Tudo pronto. Sua análise está aqui." no topo; ao enviar, o WhatsApp abre com o texto.
+9. Final: a chance de fechar e os insights logo no topo; ao enviar, o WhatsApp abre com o texto.
 
 ## Tela 4: Ajustes
 
@@ -65,7 +74,7 @@ Método: antes de cada tela, as nove perguntas da skill `ux-laws` (modo projeto)
 Capturas: `docs/screens/` (Robolectric, modo NATIVE; `inicio`, `gravando`, `relatorio`, `ajustes` e `inicio-escuro-texto-grande` com tema escuro e texto a 200%).
 
 ### Início
-- Uma ação principal (botão de 72 dp, única cor forte), grupos claros por cartão, contraste do texto sobre cartão acima de 4,5:1 (tema verde-azulado 0F766E sobre quase branco), sentido nunca só por cor (estado em texto e barra com "Etapa n de 4").
+- Uma ação principal (botão de 88 dp), grupos claros por cartão, contraste do texto sobre cartão acima de 4,5:1 (conferido por teste nas quatro paletas), sentido nunca só por cor (estado em texto e barra com "Etapa n de 4").
 - Alvos: busca, engrenagem (48 dp), botões Confirmar/Editar/Ignorar (min. 48 dp), cartões clicáveis com rótulo "Abrir relatório". Botão de gravar com descrição "Gravar" / "Gravando. Voltar para a gravação".
 - Corrigido na revisão: a caixa "Aprendido" mostra um termo por vez (Hick) em vez de uma lista; a linha em processamento mostra o texto do estado e não só a barra; busca mostra o trecho achado no lugar do insight.
 - Aberto (P2): não há deslizar para apagar nem menu ⋮ por gravação, porque o contrato `RecordingRepository` não tem `delete`. Peça à Task 2 para expor `delete`.
