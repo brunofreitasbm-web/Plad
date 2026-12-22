@@ -1,6 +1,13 @@
 package com.plad.app.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.plad.app.ui.SpeechWave
+import com.plad.app.ui.theme.pladBrand
 import com.plad.shared.model.GlossaryRepository
 import com.plad.shared.settings.*
 
@@ -145,7 +154,7 @@ fun SettingRow(setting: Setting<*>, store: SettingsStore) {
                     onValueChangeFinished = { store.set(s, snap(drag, c)) },
                 )
             }
-            is Control.Choice -> {
+            is Control.Choice -> if (s.key == AppearanceSettings.accent.key) PalettePicker(s, c, value) { store.set(s, it) } else {
                 var open by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(s, Modifier.weight(1f))
@@ -182,6 +191,40 @@ fun SettingRow(setting: Setting<*>, store: SettingsStore) {
         }
     }
 }
+
+/** As quatro paletas à vista, cada uma pintada com as próprias cores (na versão clara ou escura que está valendo). */
+@Composable
+private fun PalettePicker(s: Setting<Any>, c: Control.Choice, value: Any, onPick: (Any) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < 0.5f
+    Label(s, Modifier.fillMaxWidth())
+    Column(Modifier.padding(top = 8.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        c.options.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (key, name) ->
+                    val b = pladBrand(key, dark)
+                    val on = key == value
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(b.surface)
+                            .border(if (on) 3.dp else 1.dp, if (on) scheme.onSurface else b.wave.copy(alpha = 0.35f), MaterialTheme.shapes.large)
+                            .selectable(on, role = Role.RadioButton) { onPick(key) }.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SpeechWave(paletteWave, b.wave, Modifier.weight(1f).fillMaxHeight())
+                            Box(Modifier.size(28.dp).background(b.action, CircleShape), contentAlignment = Alignment.Center) {
+                                if (on) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = b.onAction)
+                            }
+                        }
+                        Text(name, style = MaterialTheme.typography.titleMedium, color = b.on)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val paletteWave = listOf(.3f, .6f, .45f, .9f, .55f, .75f, 1f, .5f, .7f, .35f, .55f, .25f)
 
 private fun snap(v: Float, c: Control.Slider): Int = (c.min + Math.round((v - c.min) / c.step) * c.step).coerceIn(c.min, c.max)
 

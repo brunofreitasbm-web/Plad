@@ -53,11 +53,12 @@ class ScreensTest {
         val rec = mutableListOf<Int>()
         home(onRecord = { rec += 1 })
         rule.onNodeWithText("A Acme quer fechar", substring = true).assertExists()
-        rule.onNodeWithText("7 riscos · 1 pendência").assertExists()
+        rule.onNodeWithText("7 riscos").assertExists()
+        rule.onNodeWithText("1 pendência").assertExists()
         rule.onNodeWithText("Transcrevendo…").assertExists()
         rule.onNodeWithText("Gerando análise…").assertExists()
         rule.onNodeWithText("Aprendi 1 termo novo").assertExists()
-        rule.onNodeWithContentDescription("Gravar").assertWidthIsEqualTo(72.dp).assertHeightIsEqualTo(72.dp).performClick()
+        rule.onNodeWithContentDescription("Gravar").assertWidthIsEqualTo(88.dp).assertHeightIsEqualTo(88.dp).performClick()
         assertEquals(1, rec.size)
         shot("inicio")
     }
@@ -86,6 +87,7 @@ class ScreensTest {
         rule.setContent { PladTheme(store) { RecordingScreen(RecorderState(recording = true, elapsedMs = 3_725_000, silenced = true), { marks++ }, { stops++ }) } }
         rule.onNodeWithText("1:02:05").assertExists()
         rule.onNodeWithText("Não estou ouvindo nada", substring = true).assertExists()
+        rule.onNodeWithText("eu continuo ouvindo", substring = true).assertDoesNotExist()   // não se contradiz
         rule.onNodeWithText("Marcar este momento").assertHeightIsAtLeast(48.dp).performClick()
         rule.onNodeWithText("Marcado em 1:02:05").assertExists()
         rule.onNodeWithText("Parar").assertHeightIsAtLeast(48.dp).performClick()
@@ -122,7 +124,7 @@ class ScreensTest {
 
     @Test fun itemShowsMinuteAndSpeakerAndOpensTheSnippet() {
         report()
-        rule.onAllNodesWithText("min 12 · Marta")[0].assertExists()
+        rule.onAllNodesWithText("min 12, Marta")[0].assertExists()
         rule.onNodeWithText("A Acme quer fechar ainda este mês se o CPL ficar abaixo de R$ 20").performClick()
         rule.onNodeWithText("Trecho · min 12").assertExists()
         rule.onNodeWithText("Combinado, eu volto com a proposta.").assertExists()
@@ -154,6 +156,7 @@ class ScreensTest {
         val kept = mutableListOf<Boolean>()
         val rec = UiFixtures.ready.copy(audioPath = "/a.m4a")
         rule.setContent { PladTheme(store) { ReportScreen(rec, UiFixtures.report, emptyList(), 5, { "" }, { "" }, { _, _, _ -> }, {}, onKeepAudio = { kept += it }) } }
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("manter-audio")   // fica no fim da análise
         rule.onNodeWithText("Manter este áudio").performClick()
         assertEquals(listOf(true), kept)
     }

@@ -2,6 +2,7 @@ package com.plad.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.plad.app.AppGraph
@@ -60,6 +63,17 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
     PladTheme(g.settings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val nav = rememberNavController()
+            // Ícones da barra de status e de navegação: claros onde a tela encosta com a cor cheia, senão conforme o tema do app.
+            val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val activity = LocalActivity.current
+            LaunchedEffect(route, dark) {
+                val w = activity?.window ?: return@LaunchedEffect
+                WindowCompat.getInsetsController(w, w.decorView).run {
+                    isAppearanceLightStatusBars = !dark && route != "recording" && !route.startsWith("report")
+                    isAppearanceLightNavigationBars = !dark && route != "recording" && route != "home"
+                }
+            }
             NavHost(nav, "home") {
                 composable("home") {
                     val recs by g.recordings.observeAll().collectAsState(emptyList())
