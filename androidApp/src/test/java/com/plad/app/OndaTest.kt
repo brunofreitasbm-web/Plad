@@ -59,6 +59,7 @@ class OndaTest {
             )
             pairs.forEach { (n, p) -> contrast(p.first, p.second).let { assertTrue(it >= 4.5f, "$k escuro=$dark $n: $it") } }
             // gráficos: 3:1
+            contrast(c.tertiary, c.surfaceContainerLow).let { assertTrue(it >= 3f, "$k escuro=$dark etapa: $it") }
             listOf(b.action, b.wave).forEach { g -> contrast(g, b.surface).let { assertTrue(it >= 3f, "$k escuro=$dark gráfico: $it") } }
         }
     }
@@ -108,11 +109,11 @@ class OndaTest {
         val store = MemorySettingsStore()
         rule.setContent { PladTheme(store) { SettingsScreen(store, {}, listOf(AppearanceSettings.accent)) } }
         rule.onNodeWithText("Aparência").performClick()
-        listOf("Mar", "Noite", "Mata", "Ameixa").forEach { rule.onNodeWithText(it).assertExists() }
-        rule.onNodeWithText("Mar").assertIsSelected()
-        rule.onNodeWithText("Noite").performClick()
-        assertEquals("blue", store.get(AppearanceSettings.accent))
-        rule.onNodeWithText("Noite").assertIsSelected()
+        listOf("Névoa", "Papel", "Sálvia", "Grafite").forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithText("Névoa").assertIsSelected()
+        rule.onNodeWithText("Papel").performClick()
+        assertEquals("teal", store.get(AppearanceSettings.accent))
+        rule.onNodeWithText("Papel").assertIsSelected()
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")

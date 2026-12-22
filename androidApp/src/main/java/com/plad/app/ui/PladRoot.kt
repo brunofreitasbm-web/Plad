@@ -43,6 +43,7 @@ import com.plad.app.ui.recording.RecordingScreen
 import com.plad.app.ui.report.ReportScreen
 import com.plad.app.ui.settings.DataActions
 import com.plad.app.ui.settings.SettingsScreen
+import com.plad.app.ui.theme.LocalBrand
 import com.plad.app.ui.theme.PladTheme
 import com.plad.shared.ai.ChatService
 import com.plad.shared.export.WhatsAppMessageBuilder
@@ -63,15 +64,16 @@ fun PladRoot(onShareWhatsApp: (recordingId: Long, text: String, internal: Boolea
     PladTheme(g.settings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val nav = rememberNavController()
-            // Ícones da barra de status e de navegação: claros onde a tela encosta com a cor cheia, senão conforme o tema do app.
+            // Ícones da barra de status e de navegação: contrastam com a cor da paleta onde ela encosta na borda, senão com o fundo.
             val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
-            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val lightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
+            val lightBrand = LocalBrand.current.surface.luminance() > 0.5f
             val activity = LocalActivity.current
-            LaunchedEffect(route, dark) {
+            LaunchedEffect(route, lightBg, lightBrand) {
                 val w = activity?.window ?: return@LaunchedEffect
                 WindowCompat.getInsetsController(w, w.decorView).run {
-                    isAppearanceLightStatusBars = !dark && route != "recording" && !route.startsWith("report")
-                    isAppearanceLightNavigationBars = !dark && route != "recording" && route != "home"
+                    isAppearanceLightStatusBars = if (route == "recording" || route.startsWith("report")) lightBrand else lightBg
+                    isAppearanceLightNavigationBars = if (route == "recording" || route == "home") lightBrand else lightBg
                 }
             }
             NavHost(nav, "home") {

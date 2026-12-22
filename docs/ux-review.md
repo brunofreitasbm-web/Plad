@@ -4,10 +4,10 @@ Método: antes de cada tela, as nove perguntas da skill `ux-laws` (modo projeto)
 
 ## Visual "Onda"
 
-Escolhido entre seis propostas. A onda de áudio é a marca do app; a cor cheia fica no que importa (a conversa pronta mais recente, a gravação, o topo do relatório) e a cor viva só em gravar, parar e marcar.
+Escolhido entre seis propostas. A onda de áudio é a marca do app; a cor cheia fica no que importa (a conversa pronta mais recente, a gravação, o topo do relatório) e a cor de ação só em gravar, parar e marcar.
 
 - Letra: Figtree, embutida no app (licença OFL em `assets/licenses`).
-- Quatro paletas em Ajustes > Aparência > Cores do app: Mar, Noite, Mata e Ameixa, cada uma com versão clara e escura. O tema segue o sistema por padrão. `OndaTest` cobra contraste de 4,5:1 nos textos e 3:1 nos gráficos das oito combinações.
+- Quatro paletas em Ajustes > Aparência > Cores do app: Névoa (padrão), Papel, Sálvia e Grafite, todas discretas, cada uma com versão clara e escura. O tema segue o sistema por padrão. `OndaTest` cobra contraste de 4,5:1 nos textos e 3:1 nos gráficos das oito combinações.
 - A onda do cartão principal e do relatório é real: quantas palavras foram ditas em cada fatia do tempo. Os marcos são os minutos citados pela análise. A onda da barra de gravar é só desenho.
 - "Manter este áudio" foi para o fim da aba Análise; a busca abre pelo ícone de lupa.
 
@@ -15,7 +15,7 @@ Escolhido entre seis propostas. A onda de áudio é a marca do app; a cor cheia 
 
 **Trabalho da tela:** quem abre o app quer iniciar uma gravação agora ou achar o que já foi dito.
 
-1. Uma coisa: o botão de gravar (88 dp, embaixo no centro, na cor viva da paleta) (Von Restorff, Fitts).
+1. Uma coisa: o botão de gravar (88 dp, embaixo no centro, na cor de ação da paleta) (Von Restorff, Fitts).
 2. Quantas escolhas: gravar, buscar, abrir uma gravação; Ajustes é um ícone discreto no topo. O resto não aparece (Hick, Pareto).
 3. Convenção: lista de cartões, busca no topo, engrenagem de ajustes no canto, botão principal embaixo (Jakob).
 4. Na cabeça do usuário: nada. Cada linha traz o insight principal, riscos e pendências, então ele não precisa abrir para lembrar (Working Memory).
