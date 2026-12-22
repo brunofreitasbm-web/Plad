@@ -15,9 +15,12 @@ class FakeLlm(private val replies: MutableList<String>) : Llm {
 /** Responde com uma lista de turnos prontos; repete o último quando acaba. */
 class FakeToolLlm(private val turns: List<ToolTurn>) : ToolLlm {
     var calls = 0
+    val contexts = mutableListOf<String?>()
     override suspend fun complete(system: String, user: String, cachedContext: String?, maxTokens: Int) = ""
-    override suspend fun chat(system: String, messages: List<JsonObject>, tools: List<JsonObject>, cachedContext: String?, maxTokens: Int) =
-        turns[minOf(calls++, turns.lastIndex)]
+    override suspend fun chat(system: String, messages: List<JsonObject>, tools: List<JsonObject>, cachedContext: String?, maxTokens: Int): ToolTurn {
+        contexts += cachedContext
+        return turns[minOf(calls++, turns.lastIndex)]
+    }
 }
 
 fun toolUse(name: String, vararg args: Pair<String, String>, id: String = "t1") = ToolTurn(

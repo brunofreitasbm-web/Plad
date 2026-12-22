@@ -17,10 +17,16 @@ object ConnectionSettings {
     // Task 3
     val claudeKey = text("conn.claudeKey", "", "Conexões", "Chave do Claude", "Cole aqui a chave da API da Anthropic.", secret = true)
     val claudeModel = choice(
-        "conn.claudeModel", "claude-opus-5-5",
-        listOf("claude-opus-5-5" to "Claude Opus 5.5 (mais capaz)", "claude-sonnet-5-5" to "Claude Sonnet 5.5 (mais barato)", "claude-haiku-5-5" to "Claude Haiku 5.5 (o mais barato)"),
+        "conn.claudeModel", "claude-opus-5-6",
+        listOf("claude-opus-5-6" to "Claude Opus 5.6 (mais capaz)", "claude-sonnet-5-6" to "Claude Sonnet 5.6 (mais barato)", "claude-haiku-5-5" to "Claude Haiku 5.5 (o mais barato)"),
         "Conexões", "Modelo do Claude", "Modelos menores custam menos, mas analisam com menos profundidade.",
     )
+    private val replacedClaudeModels = mapOf("claude-opus-5-5" to "claude-opus-5-6", "claude-sonnet-5-5" to "claude-sonnet-5-6")
+
+    /** Quem já tinha escolhido um modelo que saiu da lista passa para o sucessor dele. */
+    fun upgradeClaudeModel(settings: SettingsStore) {
+        replacedClaudeModels[settings.get(claudeModel)]?.let { settings.set(claudeModel, it) }
+    }
 
     // region DeepSeek
     val deepseekKey = text("conn.deepseekKey", "", "Conexões", "Chave do DeepSeek",
